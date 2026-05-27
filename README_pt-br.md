@@ -317,6 +317,22 @@ A referência completa está no [Playbook](./docs/playbook_pt-br/README.md) — 
 
 ---
 
+## A Família Olímpica
+
+> *Poseidon comanda os mares — transporte bruto, a força das ondas.*
+> *Triton guarda as águas do pai — gerencia o que flui, retém o que não pode se perder.*
+> *Pégaso voa pelos céus — nasceu do sangue de Medusa, pela espada que Hermes deu a Perseu.*
+> *Hermes percorre todos os reinos — carrega mensagens entre deuses, mortais e monstros, mais rápido que qualquer onda.*
+
+| Projeto | Mito | Papel |
+|---------|------|-------|
+| [**Poseidon**](https://github.com/herlondf/asyncio) | Deus dos mares | Camada de transporte assíncrono — IOCP/epoll, I/O bruto |
+| **Triton** (esta lib) | Filho de Poseidon, guardião das profundezas | Pool de recursos genérico — conexões, clientes, SMTP |
+| [**Pegasus**](https://github.com/herlondf/pegasus) | Nascido do sangue de Poseidon, cavalgado por heróis | Framework HTTP — roteamento, middleware, providers |
+| **Hermes** *(Redis4D)* | Mensageiro dos deuses, guia entre os reinos | Cliente Redis — chave-valor rápido, pub/sub, mensageria |
+
+---
+
 ## Licença
 
 MIT

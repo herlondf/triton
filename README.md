@@ -317,6 +317,22 @@ The full reference lives in the [Playbook](./docs/playbook/README.md) — a modu
 
 ---
 
+## The Olympian Family
+
+> *Poseidon commands the seas — raw transport, the force of the waves.*
+> *Triton guards his father's waters — manages what flows, holds what must not be lost.*
+> *Pegasus flies through the skies — born from Medusa's blood, by the sword Hermes gave to Perseus.*
+> *Hermes runs between all realms — carries messages between gods, mortals and monsters, faster than any wave.*
+
+| Project | Myth | Role |
+|---------|------|------|
+| [**Poseidon**](https://github.com/herlondf/asyncio) | God of the seas | Async transport layer — IOCP/epoll, raw I/O |
+| **Triton** (this lib) | Son of Poseidon, guardian of the depths | Generic resource pool — connections, clients, SMTP |
+| [**Pegasus**](https://github.com/herlondf/pegasus) | Born from Poseidon's blood, ridden by heroes | HTTP framework — routing, middleware, providers |
+| **Hermes** *(Redis4D)* | Messenger of the gods, guide between realms | Redis client — fast key-value, pub/sub, messaging |
+
+---
+
 ## License
 
 MIT
