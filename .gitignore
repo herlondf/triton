@@ -1,0 +1,49 @@
+# ─── Delphi compiled output ───────────────────────────────────────────────────
+*.dcu
+*.dcuil
+*.dcuttc
+*.exe
+*.dll
+*.bpl
+*.bpi
+*.dcp
+*.map
+*.lib
+*.a
+*.o
+*.obj
+*.res
+
+# ─── Delphi build output folders ──────────────────────────────────────────────
+bin/
+dcu/
+__history/
+__recovery/
+
+# ─── Delphi IDE / project local settings ──────────────────────────────────────
+*.dproj.local
+*.deployproj
+*.identcache
+*.local
+*.stat
+*.vlb
+*.dsk
+
+# ─── Temp / backup files ──────────────────────────────────────────────────────
+~*
+*.~*
+*.bak
+*.tmp
+
+# ─── AI assistant config (not for public consumption) ─────────────────────────
+CLAUDE.md
+AGENTS.md
+
+# ─── Internal planning docs (not for public consumption) ──────────────────────
+docs/playbook/06-limits-and-roadmap/
+docs/playbook_pt-br/06-limites-e-roadmap/
+
+# ─── OS noise ─────────────────────────────────────────────────────────────────
+Thumbs.db
+Desktop.ini
+.DS_Store
