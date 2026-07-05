@@ -10,6 +10,7 @@ uses
   Triton.Core.Interfaces,
   Triton.Core.Types,
   Triton.Core.Options,
+  Triton.Core.Sync,
   Triton.Adapter.Interfaces;
 
 type
@@ -48,8 +49,8 @@ type
 
   TTriton<T: class> = class(TInterfacedObject, ITriton<T>)
   private
-    FLock: TCriticalSection;
-    FIdleSemaphore: TSemaphore;
+    FLock: TTritonSpinLock;
+    FIdleEvent: TTritonEvent;
     FIdleSlots: TList<TTritonSlot<T>>;
     FAllSlots: TObjectList<TTritonSlot<T>>;
     FAcquireSamples: TList<Double>;
@@ -228,8 +229,8 @@ begin
   inherited Create;
   FAdapter := AAdapter;
   FOptions := AOptions;
-  FLock := TCriticalSection.Create;
-  FIdleSemaphore := TSemaphore.Create(nil, 0, MaxInt, '');
+  FLock.Init;
+  FIdleEvent := TTritonEvent.Create;
   FIdleSlots := TList<TTritonSlot<T>>.Create;
   FAllSlots := TObjectList<TTritonSlot<T>>.Create(False);
   FAcquireSamples := TList<Double>.Create;
@@ -325,8 +326,8 @@ begin
   FAcquireSamples.Free;
   FAllSlots.Free;
   FIdleSlots.Free;
-  FIdleSemaphore.Free;
-  FLock.Free;
+  FIdleEvent.Free;
+  // FLock is a record (TTritonSpinLock) — no Free needed
   inherited;
 end;
 
@@ -727,6 +728,7 @@ begin
     TInterlocked.Increment(FDiscardCount);
     TInterlocked.Increment(FDiscardByCallerCount);
     DestroySlot(ASlot);
+    WakeWaitingThreads;
     Exit;
   end;
 
@@ -738,6 +740,7 @@ begin
     else
       TInterlocked.Increment(FDiscardByLifetimeCount);
     DestroySlot(ASlot);
+    WakeWaitingThreads;
     Exit;
   end;
 
@@ -785,6 +788,7 @@ begin
     else if LExpired then
       TInterlocked.Increment(FDiscardByLifetimeCount);
     DestroySlot(ASlot);
+    WakeWaitingThreads;
   end;
 end;
 
@@ -832,7 +836,7 @@ begin
   end;
 
   if LShouldWakeWaiter then
-    FIdleSemaphore.Release;
+    FIdleEvent.Signal;
 end;
 
 function TTriton<T>.Snapshot: TTritonMetricsSnapshot;
@@ -1022,7 +1026,7 @@ begin
     if FOptions.MetricsEnabled then
       UpdatePeak(FPeakWaitingCount, LWaitingCount);
     try
-      LWaitResult := FIdleSemaphore.WaitFor(LRemaining);
+      LWaitResult := FIdleEvent.WaitFor(LRemaining);
     finally
       TInterlocked.Decrement(FWaitingCount);
     end;
@@ -1109,7 +1113,7 @@ var
 begin
   LWaiting := TInterlocked.Read(FWaitingCount);
   if LWaiting > 0 then
-    FIdleSemaphore.Release(LWaiting);
+    FIdleEvent.SignalAll;
 end;
 
 end.
