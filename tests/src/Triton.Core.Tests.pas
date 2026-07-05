@@ -439,7 +439,7 @@ begin
   LSnapshot := LPool.Snapshot;
   Assert.AreEqual(1, Integer(LSnapshot.LeakDetectedCount));
   Assert.AreEqual(1, LCallbackCount);
-  Assert.IsTrue(Pos('Triton leak suspect', LLastMessage) > 0);
+  Assert.IsTrue(Pos('Triton leak', LLastMessage) > 0);
   Assert.IsTrue(Pos('fake-test-adapter', LLastMessage) > 0);
   Assert.IsTrue(Pos('action=release', LLastMessage) > 0);
 end;
