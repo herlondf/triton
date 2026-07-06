@@ -471,7 +471,7 @@ begin
 
     for LSlot in LKeepAlive do
     begin
-      if FAdapter.ValidateOnAcquire(LSlot.Instance) then
+      if FAdapter.ValidateDeep(LSlot.Instance) then
       begin
         TInterlocked.Increment(FKeepAliveSuccessCount);
         LStamp := TStopwatch.GetTimeStamp;

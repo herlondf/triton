@@ -50,6 +50,7 @@ type
     function CreateInstance: TFDConnection;
     procedure DestroyInstance(AInstance: TFDConnection);
     function ValidateOnAcquire(AInstance: TFDConnection): Boolean;
+    function ValidateDeep(AInstance: TFDConnection): Boolean;
     function ResetOnRelease(AInstance: TFDConnection): Boolean;
     function CanRecycle(AInstance: TFDConnection): Boolean;
   end;
@@ -134,13 +135,15 @@ end;
 
 function TTritonFireDACAdapter.ValidateOnAcquire(AInstance: TFDConnection): Boolean;
 begin
-  Result := Assigned(AInstance);
-  if not Result then
-    Exit(False);
+  Result := Assigned(AInstance) and AInstance.Connected;
+end;
+
+function TTritonFireDACAdapter.ValidateDeep(AInstance: TFDConnection): Boolean;
+begin
+  Result := Assigned(AInstance) and AInstance.Connected;
+  if not Result then Exit;
   try
-    Result := AInstance.Connected;
-    if Result then
-      AInstance.ExecSQLScalar('SELECT 1');
+    AInstance.ExecSQLScalar('SELECT 1');
   except
     Result := False;
   end;

@@ -40,6 +40,7 @@ type
     function CreateInstance: TFakeConnection;
     procedure DestroyInstance(AInstance: TFakeConnection);
     function ValidateOnAcquire(AInstance: TFakeConnection): Boolean;
+    function ValidateDeep(AInstance: TFakeConnection): Boolean;
     function ResetOnRelease(AInstance: TFakeConnection): Boolean;
     function CanRecycle(AInstance: TFakeConnection): Boolean;
   end;
@@ -76,6 +77,11 @@ begin
 end;
 
 function TFakeAdapter.ValidateOnAcquire(AInstance: TFakeConnection): Boolean;
+begin
+  Result := Assigned(AInstance);
+end;
+
+function TFakeAdapter.ValidateDeep(AInstance: TFakeConnection): Boolean;
 begin
   Result := Assigned(AInstance);
 end;

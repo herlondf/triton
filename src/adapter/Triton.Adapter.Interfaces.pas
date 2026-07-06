@@ -9,6 +9,7 @@ type
     function CreateInstance: T;
     procedure DestroyInstance(AInstance: T);
     function ValidateOnAcquire(AInstance: T): Boolean;
+    function ValidateDeep(AInstance: T): Boolean;
     function ResetOnRelease(AInstance: T): Boolean;
     function CanRecycle(AInstance: T): Boolean;
   end;

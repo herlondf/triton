@@ -58,8 +58,8 @@ type
     // Returns False if the server has timed out the connection → pool discards and
     // creates a fresh authenticated session on the next acquire.
     function  ValidateOnAcquire(AInstance: TIdSMTP): Boolean;
+    function  ValidateDeep(AInstance: TIdSMTP): Boolean;
 
-    // SMTP sessions carry no caller-scoped mutable state — nothing to reset.
     function  ResetOnRelease(AInstance: TIdSMTP): Boolean;
 
     // Final gate: True as long as the client is connected.
@@ -152,10 +152,14 @@ end;
 
 function TTritonSMTPAdapter.ValidateOnAcquire(AInstance: TIdSMTP): Boolean;
 begin
+  Result := Assigned(AInstance) and AInstance.Connected;
+end;
+
+function TTritonSMTPAdapter.ValidateDeep(AInstance: TIdSMTP): Boolean;
+begin
   if not Assigned(AInstance) or not AInstance.Connected then
     Exit(False);
   try
-    // NOOP is the standard SMTP keep-alive probe; server responds with 250.
     AInstance.SendCmd('NOOP', [250]);
     Result := True;
   except

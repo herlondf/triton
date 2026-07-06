@@ -50,6 +50,7 @@ type
     // If you need an active health check, replace this with a HEAD request
     // to a known endpoint (e.g. your service's /health path).
     function  ValidateOnAcquire(AInstance: THTTPClient): Boolean;
+    function  ValidateDeep(AInstance: THTTPClient): Boolean;
 
     // Clears caller-scoped state before returning the client to the idle queue:
     //   • custom request headers added by the previous caller
@@ -116,6 +117,11 @@ begin
 end;
 
 function TTritonNetHTTPAdapter.ValidateOnAcquire(AInstance: THTTPClient): Boolean;
+begin
+  Result := Assigned(AInstance);
+end;
+
+function TTritonNetHTTPAdapter.ValidateDeep(AInstance: THTTPClient): Boolean;
 begin
   Result := Assigned(AInstance);
 end;

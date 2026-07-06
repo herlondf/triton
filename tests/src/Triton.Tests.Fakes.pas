@@ -43,6 +43,7 @@ type
     function CreateInstance: TTritonTestResource;
     procedure DestroyInstance(AInstance: TTritonTestResource);
     function ValidateOnAcquire(AInstance: TTritonTestResource): Boolean;
+    function ValidateDeep(AInstance: TTritonTestResource): Boolean;
     function ResetOnRelease(AInstance: TTritonTestResource): Boolean;
     function CanRecycle(AInstance: TTritonTestResource): Boolean;
     property CreateCount: Integer read FCreateCount;
@@ -138,6 +139,13 @@ begin
 end;
 
 function TTritonTestAdapter.ValidateOnAcquire(
+  AInstance: TTritonTestResource): Boolean;
+begin
+  TInterlocked.Increment(FValidateCount);
+  Result := Assigned(AInstance) and AInstance.ValidOnAcquire;
+end;
+
+function TTritonTestAdapter.ValidateDeep(
   AInstance: TTritonTestResource): Boolean;
 begin
   TInterlocked.Increment(FValidateCount);
