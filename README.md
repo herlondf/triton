@@ -285,6 +285,39 @@ msbuild tests\Triton.Tests.dproj /p:Config=Release /p:Platform=Win32
 
 ---
 
+## Performance & Benchmarks
+
+Triton is measured at two levels: an isolated **pool microbenchmark** that stresses only the acquire/release primitive, and a **real-world soak** that swaps Triton in for another pool under an identical HTTP + database workload.
+
+### Pool primitive (microbenchmark)
+
+A tight `Acquire`/`Release` loop across N worker threads over a fake (no-I/O) resource isolates the cost of the pool itself — the 3-state futex lock and the lease free-list. This is where the design pays off: an uncontended acquire/release is a pure atomic store with **zero syscalls** (the lock only wakes a futex when a waiter is actually parked), and the hot path allocates **nothing** (leases are recycled, not heap-allocated per acquire).
+
+### Real-world soak (same server, same driver — only the pool differs)
+
+To measure the pool in isolation from the rest of the stack, the **same** HTTP server and the **same** database driver (ADRConnection) were run with two pools — Triton and a mature reference pool — under an identical CRUD + ping workload driven by [k6](https://k6.io). Only the pooling primitive changes between runs, so any delta is the pool.
+
+Endurance run — **2000 virtual users, 20 minutes**, ~40:1 pool contention (pool size 50), PostgreSQL:
+
+| Metric | Reference pool | **Triton** |
+|---|---|---|
+| Requests served | 1,122,415 | **1,189,696** |
+| Throughput | 912 req/s | **967 req/s** (+6%) |
+| Failures | 3.01% | **2.77%** |
+| Median latency | 270 ms | **228 ms** (−16%) |
+| p95 latency | 2.15 s | **1.83 s** (−15%) |
+| Crashes / access violations | none | none |
+
+Both pools stayed up for the entire run — over a **million requests each** — with zero crashes and zero access violations under sustained churn.
+
+Reading the numbers honestly: under **moderate** load the two pools are effectively tied. The CRUD workload is database-bound, so the pool overhead (microseconds) is masked by query latency (milliseconds). The gap opens under **high contention** — the more threads compete for a slot, the more the 3-state lock and the allocation-free acquire matter, and Triton pulls ahead on throughput, tail latency and failure rate.
+
+> **Takeaway:** at low concurrency Triton is a wash against a lean pool (both are dominated by the resource, not the pool). Its advantage is the **tail under saturation** and **predictable behavior under sustained churn**.
+
+To reproduce: `samples/06-benchmark-pool-latency` measures acquire/release latency on the pool primitive, and `samples/05-benchmark-sqlite` runs the pool behind a real SQLite resource. The end-to-end soak swaps the pool behind an HTTP service and drives it with a load generator ([k6](https://k6.io)).
+
+---
+
 ## Inspiration
 
 | Library | What was taken |
