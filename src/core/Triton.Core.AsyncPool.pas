@@ -122,6 +122,7 @@ function TTritonAsyncPool<T>.TryAcquire(ACoreIdx: Integer;
   out ALease: ITritonLease<T>): Boolean;
 var
   LIdx: Integer;
+  LSteal: Integer;
 begin
   Result := False;
   ALease := nil;
@@ -141,8 +142,36 @@ begin
     FCores[LIdx].Lock.Release;
   end;
 
-  // Slow path: acquire from global pool (non-blocking)
-  Result := FPool.TryAcquire(ALease);
+  // Slow path 1: acquire from global pool. MUST be non-blocking (timeout 0) —
+  // the 1-arg overload uses AcquireTimeoutMs (default 5s), which would block the
+  // caller (an IO/event-loop thread under Ctx.Defer) and defeat the whole point
+  // of the async pool. With 0 it returns immediately so the caller can enqueue.
+  if FPool.TryAcquire(0, ALease) then
+    Exit(True);
+
+  // Slow path 2 — work-stealing. Leases warmed onto (or released back to) OTHER
+  // cores' idle lists are otherwise stranded there while this core starves and
+  // the global pool reports 0 idle (all slots borrowed into per-core lists) —
+  // per-core HOARDING that caps utilization near ONE connection. Steal one idle
+  // lease from any other core so every slot in the pool is actually usable.
+  for LSteal := 0 to FCoreCount - 1 do
+  begin
+    if LSteal = LIdx then
+      Continue;
+    FCores[LSteal].Lock.Acquire;
+    try
+      if FCores[LSteal].IdleLeases.Count > 0 then
+      begin
+        ALease := FCores[LSteal].IdleLeases[FCores[LSteal].IdleLeases.Count - 1];
+        FCores[LSteal].IdleLeases.Delete(FCores[LSteal].IdleLeases.Count - 1);
+        Exit(True);
+      end;
+    finally
+      FCores[LSteal].Lock.Release;
+    end;
+  end;
+
+  Result := False;
 end;
 
 function TTritonAsyncPool<T>.AsyncAcquire(ACoreIdx: Integer;
@@ -274,7 +303,10 @@ begin
   for I := 0 to FCoreCount - 1 do
     for J := 0 to APerCore - 1 do
     begin
-      if FPool.TryAcquire(LLease) then
+      // Non-blocking: once the pool hits MaxSize the excess requests must fail
+      // fast, not block AcquireTimeoutMs each (that was the ~40s startup "hang"
+      // when CoreCount*APerCore > MaxSize).
+      if FPool.TryAcquire(0, LLease) then
       begin
         FCores[I].Lock.Acquire;
         try
