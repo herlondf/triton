@@ -35,6 +35,9 @@ __recovery/
 *.bak
 *.tmp
 
+# ─── Scratch / experiments (not part of the repo) ─────────────────────────────
+sandbox/
+
 # ─── AI assistant config (not for public consumption) ─────────────────────────
 CLAUDE.md
 AGENTS.md
