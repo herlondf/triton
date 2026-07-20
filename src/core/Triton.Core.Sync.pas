@@ -82,7 +82,7 @@ function _syscall(ANumber: NativeInt; AArg1: Pointer; AArg2, AArg3: Integer;
   AArg4: Pointer): NativeInt; cdecl;
   external 'libc.so.6' name 'syscall';
 
-function futex_wait(AAddr: PInteger; AExpected: Integer; ATimeoutMs: Cardinal): Integer;
+function triton_futex_wait(AAddr: PInteger; AExpected: Integer; ATimeoutMs: Cardinal): Integer;
 var
   LTs: record
     tv_sec: Int64;
@@ -102,7 +102,7 @@ begin
     FUTEX_WAIT or FUTEX_PRIVATE_FLAG, AExpected, LTsPtr));
 end;
 
-function futex_wake(AAddr: PInteger; ACount: Integer): Integer;
+function triton_futex_wake(AAddr: PInteger; ACount: Integer): Integer;
 begin
   Result := Integer(_syscall(SYS_FUTEX, AAddr,
     FUTEX_WAKE or FUTEX_PRIVATE_FLAG, ACount, nil));
@@ -124,38 +124,54 @@ end;
 procedure TTritonSpinLock.Acquire;
 var
   I: Integer;
+{$IFDEF LINUX}
+  LState: Integer;
+{$ENDIF}
 begin
-  // Fast path: uncontended CAS
+  // Fast path: uncontended 0 -> 1 (no syscall, no waiters bit).
   if TInterlocked.CompareExchange(FState, 1, 0) = 0 then
     Exit;
 
-  // Spin phase
+  // Adaptive spin — the protected sections are a few instructions long, so a
+  // short spin usually wins the lock without ever parking on the kernel.
   for I := 1 to CSpinCount do
   begin
     if TInterlocked.CompareExchange(FState, 1, 0) = 0 then
       Exit;
-    // Yield hint to CPU (pause instruction equivalent)
     TThread.SpinWait(1);
   end;
 
-  // OS fallback — avoid burning CPU
-  while TInterlocked.CompareExchange(FState, 1, 0) <> 0 do
+  {$IFDEF LINUX}
+  // Contended fallback — 3-state futex lock (Drepper, "Futexes Are Tricky").
+  // Mark the lock "locked with waiters" (2) and triton_futex_wait until released.
+  // Parking on state=2 is precisely what lets Release skip the wake syscall
+  // in the common uncontended case (state 1).
+  LState := TInterlocked.Exchange(FState, 2);
+  while LState <> 0 do
   begin
-    {$IFDEF LINUX}
-    futex_wait(@FState, 1, 1); // sleep 1ms max, re-check
-    {$ELSE}
-    TThread.Yield;
-    {$ENDIF}
+    triton_futex_wait(@FState, 2, INFINITE);
+    LState := TInterlocked.Exchange(FState, 2);
   end;
+  {$ELSE}
+  while TInterlocked.CompareExchange(FState, 1, 0) <> 0 do
+    TThread.Yield;
+  {$ENDIF}
 end;
 
+{$IFDEF LINUX}
+procedure TTritonSpinLock.Release;
+begin
+  // Only pay the triton_futex_wake syscall when a waiter parked the lock (state 2).
+  // Uncontended releases (state 1) are a plain atomic store — zero syscalls.
+  if TInterlocked.Exchange(FState, 0) = 2 then
+    triton_futex_wake(@FState, 1);
+end;
+{$ELSE}
 procedure TTritonSpinLock.Release;
 begin
   TInterlocked.Exchange(FState, 0);
-  {$IFDEF LINUX}
-  futex_wake(@FState, 1);
-  {$ENDIF}
 end;
+{$ENDIF}
 
 // =========================================================================
 // TTritonEvent
@@ -185,7 +201,7 @@ begin
   Result := FEvent.WaitFor(ATimeoutMs);
   {$ELSE}
   TInterlocked.Exchange(FFutexWord, 0);
-  if futex_wait(@FFutexWord, 0, ATimeoutMs) = 0 then
+  if triton_futex_wait(@FFutexWord, 0, ATimeoutMs) = 0 then
     Result := wrSignaled
   else if GetLastError = ETIMEDOUT then
     Result := wrTimeout
@@ -202,7 +218,7 @@ begin
   FEvent.SetEvent;
   {$ELSE}
   TInterlocked.Exchange(FFutexWord, 1);
-  futex_wake(@FFutexWord, 1);
+  triton_futex_wake(@FFutexWord, 1);
   {$ENDIF}
 end;
 
@@ -212,7 +228,7 @@ begin
   FEvent.SetEvent;
   {$ELSE}
   TInterlocked.Exchange(FFutexWord, 1);
-  futex_wake(@FFutexWord, MaxInt);
+  triton_futex_wake(@FFutexWord, MaxInt);
   {$ENDIF}
 end;
 

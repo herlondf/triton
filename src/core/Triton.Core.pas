@@ -32,16 +32,24 @@ type
     property LastKeepAliveStamp: Int64 read FLastKeepAliveStamp write FLastKeepAliveStamp;
   end;
 
-  TTritonLease<T: class> = class(TInterfacedObject, ITritonLease<T>)
+  TTritonLease<T: class> = class(TObject, IInterface, ITritonLease<T>)
   private
+    FRefCount: Integer;
     FOwner: TTriton<T>;
     FOwnerRef: ITriton<T>;
     FSlot: TTritonSlot<T>;
     FBorrowedStamp: Int64;
     FReleased: Integer;
     function GetInstance: T;
+  protected
+    function QueryInterface(const IID: TGUID; out Obj): HResult; stdcall;
+    function _AddRef: Integer; stdcall;
+    function _Release: Integer; stdcall;
   public
-    constructor Create(AOwner: TTriton<T>; ASlot: TTritonSlot<T>);
+    // Pooled object: allocated via TTriton.AcquireLease and recycled onto the
+    // pool free-list when the last interface reference drops (see _Release).
+    // InitBorrow (re)initialises the lease for a fresh borrow.
+    procedure InitBorrow(AOwner: TTriton<T>; ASlot: TTritonSlot<T>);
     function IsReleased: Boolean;
     procedure Release;
     procedure Discard;
@@ -86,6 +94,10 @@ type
     FIdleCount: Int64;
     FAcquireSampleSequence: Int64;
     FAcquireSampleWriteIndex: Integer;
+    FLeaseFree: TStack<TTritonLease<T>>;
+    FLeaseLock: TTritonSpinLock;
+    FLeaseFreeCount: Integer;
+    FLeaseFreeCap: Integer;
     function TryPopIdleSlot(out ASlot: TTritonSlot<T>): Boolean;
     procedure PushIdleSlot(ASlot: TTritonSlot<T>);
     function CreateReservedSlot: TTritonSlot<T>;
@@ -112,6 +124,9 @@ type
     procedure ReportLateLease(ASlot: TTritonSlot<T>;
       const ABorrowedStamp: Int64; const ADiscard: Boolean);
     procedure ReleaseSlot(ASlot: TTritonSlot<T>; ADiscard: Boolean);
+    function AcquireLease(ASlot: TTritonSlot<T>): TTritonLease<T>;
+    function RecycleLease(ALease: TTritonLease<T>): Boolean;
+    procedure DrainLeaseFreeList;
   public
     constructor Create(const AAdapter: ITritonAdapter<T>;
       const AOptions: TTritonOptions);
@@ -156,13 +171,44 @@ end;
 
 { TTritonLease<T> }
 
-constructor TTritonLease<T>.Create(AOwner: TTriton<T>; ASlot: TTritonSlot<T>);
+function TTritonLease<T>.QueryInterface(const IID: TGUID; out Obj): HResult;
 begin
-  inherited Create;
+  if GetInterface(IID, Obj) then
+    Result := 0
+  else
+    Result := HResult($80004002); // E_NOINTERFACE
+end;
+
+function TTritonLease<T>._AddRef: Integer;
+begin
+  Result := TInterlocked.Increment(FRefCount);
+end;
+
+function TTritonLease<T>._Release: Integer;
+begin
+  Result := TInterlocked.Decrement(FRefCount);
+  if Result <> 0 then
+    Exit;
+  // Last reference dropped. Try to hand the lease object back to the pool for
+  // zero-alloc reuse. RecycleLease clears FOwnerRef under its own lock (before
+  // the lease can be re-borrowed) and holds the pool alive for the whole call,
+  // so recycling never frees the pool mid-method. If it declines (shutting down
+  // or free-list full), fall back to freeing the object.
+  if not (Assigned(FOwner) and FOwner.RecycleLease(Self)) then
+    Destroy;
+end;
+
+procedure TTritonLease<T>.InitBorrow(AOwner: TTriton<T>; ASlot: TTritonSlot<T>);
+begin
   FOwner := AOwner;
   FOwnerRef := AOwner;
   FSlot := ASlot;
-  FBorrowedStamp := TStopwatch.GetTimeStamp;
+  // The borrow timestamp is only ever read by leak detection. Skip the clock
+  // read entirely when leak detection is disabled (the hot-path default).
+  if AOwner.FOptions.LeakDetectionThresholdMs > 0 then
+    FBorrowedStamp := TStopwatch.GetTimeStamp
+  else
+    FBorrowedStamp := 0;
   FReleased := 0;
 end;
 
@@ -177,9 +223,9 @@ begin
   if Assigned(FOwner) and Assigned(FSlot) then
     FOwner.ReleaseSlot(FSlot, True);
 
+  // Drop the slot (returned to the pool); keep FOwner/FOwnerRef so the lease
+  // object can be recycled when its interface reference is finally released.
   FSlot := nil;
-  FOwner := nil;
-  FOwnerRef := nil;
 end;
 
 function TTritonLease<T>.GetInstance: T;
@@ -205,9 +251,9 @@ begin
   if Assigned(FOwner) and Assigned(FSlot) then
     FOwner.ReleaseSlot(FSlot, False);
 
+  // Drop the slot (returned to the pool); keep FOwner/FOwnerRef so the lease
+  // object can be recycled when its interface reference is finally released.
   FSlot := nil;
-  FOwner := nil;
-  FOwnerRef := nil;
 end;
 
 { TTriton<T> }
@@ -221,6 +267,71 @@ end;
 function TTriton<T>.Adapter: ITritonAdapter<T>;
 begin
   Result := FAdapter;
+end;
+
+function TTriton<T>.AcquireLease(ASlot: TTritonSlot<T>): TTritonLease<T>;
+begin
+  Result := nil;
+  FLeaseLock.Acquire;
+  try
+    if FLeaseFree.Count > 0 then
+    begin
+      Result := FLeaseFree.Pop;
+      Dec(FLeaseFreeCount);
+    end;
+  finally
+    FLeaseLock.Release;
+  end;
+  if Result = nil then
+    Result := TTritonLease<T>.Create;
+  Result.InitBorrow(Self, ASlot);
+end;
+
+function TTriton<T>.RecycleLease(ALease: TTritonLease<T>): Boolean;
+var
+  LSelfRef: ITriton<T>;
+begin
+  Result := False;
+  if IsShuttingDown then
+    Exit;
+  // Hold the pool alive for the whole call. Clearing ALease.FOwnerRef below can
+  // drop the pool's last reference; LSelfRef guarantees the pool is not freed
+  // until this method returns (and after we stop touching Self / the free-list).
+  LSelfRef := Self;
+  try
+    FLeaseLock.Acquire;
+    try
+      if IsShuttingDown or (FLeaseFreeCount >= FLeaseFreeCap) then
+        Exit;
+      ALease.FOwnerRef := nil;
+      ALease.FSlot := nil;
+      ALease.FReleased := 0;
+      FLeaseFree.Push(ALease);
+      Inc(FLeaseFreeCount);
+      Result := True;
+    finally
+      FLeaseLock.Release;
+    end;
+  finally
+    LSelfRef := nil;
+  end;
+end;
+
+procedure TTriton<T>.DrainLeaseFreeList;
+var
+  LLease: TTritonLease<T>;
+begin
+  FLeaseLock.Acquire;
+  try
+    while FLeaseFree.Count > 0 do
+    begin
+      LLease := FLeaseFree.Pop;
+      Dec(FLeaseFreeCount);
+      LLease.Free;
+    end;
+  finally
+    FLeaseLock.Release;
+  end;
 end;
 
 constructor TTriton<T>.Create(const AAdapter: ITritonAdapter<T>;
@@ -241,6 +352,12 @@ begin
   FIdleCount := 0;
   FAcquireSampleSequence := 0;
   FAcquireSampleWriteIndex := 0;
+  FLeaseFree := TStack<TTritonLease<T>>.Create;
+  FLeaseLock.Init;
+  FLeaseFreeCount := 0;
+  FLeaseFreeCap := FOptions.MaxSize * 2;
+  if FLeaseFreeCap < 32 then
+    FLeaseFreeCap := 32;
   StartHousekeeper;
 end;
 
@@ -327,7 +444,9 @@ begin
   FAllSlots.Free;
   FIdleSlots.Free;
   FIdleEvent.Free;
-  // FLock is a record (TTritonSpinLock) — no Free needed
+  DrainLeaseFreeList;
+  FLeaseFree.Free;
+  // FLock/FLeaseLock are records (TTritonSpinLock) — no Free needed
   inherited;
 end;
 
@@ -822,10 +941,18 @@ end;
 procedure TTriton<T>.ReturnSlotToIdle(ASlot: TTritonSlot<T>);
 var
   LShouldWakeWaiter: Boolean;
+  LStamp: Int64;
 begin
   ASlot.State := psIdle;
-  ASlot.LastReleasedStamp := TStopwatch.GetTimeStamp;
-  ASlot.LastKeepAliveStamp := ASlot.LastReleasedStamp;
+  // These stamps drive idle-eviction / keep-alive / lifetime only. When none of
+  // those are enabled nothing ever reads them, so skip the clock read.
+  if (FOptions.IdleTimeoutMs > 0) or (FOptions.KeepAliveIntervalMs > 0) or
+     (FOptions.MaxLifetimeMs > 0) then
+  begin
+    LStamp := TStopwatch.GetTimeStamp;
+    ASlot.LastReleasedStamp := LStamp;
+    ASlot.LastKeepAliveStamp := LStamp;
+  end;
   FLock.Acquire;
   try
     PushIdleSlot(ASlot);
@@ -1003,7 +1130,7 @@ begin
       end;
       if LCaptureSample then
         RecordAcquireSample(LAcquireWatch.Elapsed.TotalMilliseconds);
-      ALease := TTritonLease<T>.Create(Self, LSlot);
+      ALease := AcquireLease(LSlot);
       Exit(True);
     end;
 
@@ -1075,7 +1202,7 @@ begin
     end;
     if LCaptureSample then
       RecordAcquireSample(LAcquireWatch.Elapsed.TotalMilliseconds);
-    ALease := TTritonLease<T>.Create(Self, LSlot);
+    ALease := AcquireLease(LSlot);
     Exit(True);
   end;
 end;
