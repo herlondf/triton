@@ -359,7 +359,7 @@ A referência completa está no [Playbook](./docs/playbook_pt-br/README.md) — 
 
 | Projeto | Mito | Papel |
 |---------|------|-------|
-| [**Poseidon**](https://github.com/herlondf/asyncio) | Deus dos mares | Camada de transporte assíncrono — IOCP/epoll, I/O bruto |
+| [**Poseidon**](https://github.com/herlondf/poseidon) | Deus dos mares | Framework HTTP assíncrono nativo + engine de I/O — IOCP/RIO, io_uring/epoll |
 | **Triton** (esta lib) | Filho de Poseidon, guardião das profundezas | Pool de recursos genérico — conexões, clientes, SMTP |
 | [**Pegasus**](https://github.com/herlondf/pegasus) | Nascido do sangue de Poseidon, cavalgado por heróis | Framework HTTP — roteamento, middleware, providers |
 | **Hermes** *(Redis4D)* | Mensageiro dos deuses, guia entre os reinos | Cliente Redis — chave-valor rápido, pub/sub, mensageria |
