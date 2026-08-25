@@ -1,5 +1,7 @@
 ﻿# Triton
 
+> *Filho de Poseidon, guardião das profundezas — retém o que não pode se perder.*
+
 <p align="center">
   <img src="docs/logo.png" alt="Triton" width="200">
 </p>
@@ -74,6 +76,16 @@ Samples / Testes
 ```
 
 **O core não conhece conexões, transações ou drivers.** Ele coordena estado de slot, concorrência, capacidade, filas de espera, timeouts, lifetimes e métricas. O adapter decide como criar, validar, resetar e destruir o recurso.
+
+---
+
+## O Ciclo de Vida do Pool em Ação
+
+<p align="center">
+  <img src="docs/pool-lifecycle-animation_pt-br.svg" alt="Animação do ciclo de vida de um pool Triton: warm-up, acquire/release normal, crescimento sob pico de carga, esgotamento e recuperação escalonada por ociosidade" width="960"/>
+</p>
+
+Cinco fases, um loop de 36 segundos: o **warm-up** cria as `MinSize` instâncias de uma vez; o **fluxo normal** faz as mesmas instâncias girarem entre `Acquire`/`Release`; um **pico de carga** cresce o pool além do `MinSize` até o `MaxSize`; o **esgotamento** mostra o que o caller realmente vê quando todo slot está emprestado e o `AcquireTimeoutMs` se esgota; a **recuperação** é onde `IdleTimeoutMs` e `IdleTimeoutJitterMs` entram em ação — as extras fecham em onda escalonada em vez de todas de uma vez, enquanto as instâncias de `MinSize` ficam paradas o tempo todo (só são recicladas de forma preguiçosa pelo `MaxLifetimeMs`, no próximo `Acquire` ou `Release`, nunca evictadas proativamente pelo housekeeper).
 
 ---
 
@@ -353,17 +365,19 @@ A referência completa está no [Playbook](./docs/playbook_pt-br/README.md) — 
 
 ## A Família Olímpica
 
-> *Poseidon comanda os mares — transporte bruto, a força das ondas.*
-> *Triton guarda as águas do pai — gerencia o que flui, retém o que não pode se perder.*
-> *Pégaso voa pelos céus — nasceu do sangue de Medusa, pela espada que Hermes deu a Perseu.*
-> *Hermes percorre todos os reinos — carrega mensagens entre deuses, mortais e monstros, mais rápido que qualquer onda.*
+> *Poseidon comanda os mares — poder bruto, a engine assíncrona sob as ondas.*
+> *Triton, seu filho, guarda as profundezas — retém as conexões que não podem se perder.*
+> *Hermes percorre todos os reinos — carrega mensagens, mais rápido que qualquer onda.*
+> *Hefesto forja nas profundezas — invisível, incansável, transformando matéria bruta em obra acabada.*
+> *Apollo é o deus da luz e da verdade — traz tudo à luz.*
 
 | Projeto | Mito | Papel |
 |---------|------|-------|
 | [**Poseidon**](https://github.com/herlondf/poseidon) | Deus dos mares | Framework HTTP assíncrono nativo + engine de I/O — IOCP/RIO, io_uring/epoll |
-| **Triton** (esta lib) | Filho de Poseidon, guardião das profundezas | Pool de recursos genérico — conexões, clientes, SMTP |
-| [**Pegasus**](https://github.com/herlondf/pegasus) | Nascido do sangue de Poseidon, cavalgado por heróis | Framework HTTP — roteamento, middleware, providers |
-| **Hermes** *(Redis4D)* | Mensageiro dos deuses, guia entre os reinos | Cliente Redis — chave-valor rápido, pub/sub, mensageria |
+| **Triton** (esta) | Filho de Poseidon, guardião das profundezas | Pool de recursos genérico — conexões, clientes, SMTP |
+| [**Hermes**](https://github.com/herlondf/hermes) | Mensageiro dos deuses, guia entre os reinos | Cliente Redis — chave-valor, pub/sub, mensageria |
+| [**Hefesto**](https://github.com/herlondf/hefesto) | Forjador dos deuses, trabalha nas sombras | Jobs em background — filas, workers, retry, agendamento |
+| [**Apollo**](https://github.com/herlondf/apollo) | Deus da luz e da verdade, traz as coisas à luz | Logging estruturado — sinks assíncronos, OTLP, Seq, Loki, Datadog |
 
 ---
 

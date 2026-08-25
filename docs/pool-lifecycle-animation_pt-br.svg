@@ -1,0 +1,292 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 1320 730" font-family="ui-sans-serif, system-ui, 'Segoe UI', Roboto, Arial, sans-serif"
+     role="img" aria-labelledby="p4d_t p4d_d">
+  <title id="p4d_t">Triton — ciclo de vida de um recurso no pool</title>
+  <desc id="p4d_d">Animação detalhada mostrando MinSize, MaxSize, AcquireTimeoutMs, ValidateOnAcquire, ResetOnRelease e, com destaque, como IdleTimeoutMs + IdleTimeoutJitterMs evitam fechar recursos ociosos todos ao mesmo tempo, mantendo sempre as MinSize instâncias mínimas ativas.</desc>
+
+  <defs>
+    <linearGradient id="p4d_tok" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8DF3FB"/><stop offset="1" stop-color="#2BB6C2"/></linearGradient>
+    <radialGradient id="p4d_bg" cx="0.5" cy="0.15" r="1"><stop offset="0" stop-color="#111A21"/><stop offset="1" stop-color="#0A0E13"/></radialGradient>
+    <filter id="p4d_glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="p4d_soft" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity="0.45"/></filter>
+    <marker id="p4d_arw" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#42535F"/></marker>
+
+    <path id="p4d_acq" d="M195 190 L385 190" fill="none"/>
+    <path id="p4d_rel" d="M385 232 L195 232" fill="none"/>
+    <path id="p4d_in"  d="M115 148 L115 168" fill="none"/>
+    <path id="p4d_q1"  d="M1040 320 L1110 320" fill="none"/>
+    <path id="p4d_q2"  d="M1110 340 L1040 340" fill="none"/>
+  </defs>
+
+  <rect width="1320" height="730" fill="url(#p4d_bg)"/>
+
+  <!-- header -->
+  <text x="40" y="24" fill="#2BB6C2" font-size="12" letter-spacing="0.14em" font-family="ui-monospace,Consolas,monospace">TRITON · POOL DE RECURSOS GENÉRICO PARA DELPHI · CICLO DE 36s</text>
+  <text x="40" y="50" fill="#E7EDF1" font-size="22" font-weight="800" letter-spacing="-0.3">Como o Triton gerencia o ciclo de vida de um recurso</text>
+  <text x="40" y="74" fill="#8CA0AC" font-size="12.5">Cinco fases do ciclo de vida de um recurso gerenciado pelo pool — de warm-up a recuperação — e a configuração que age em cada uma.</text>
+
+  <!-- legenda de fase (empilhada, gated pela timeline mestre de 36s) -->
+  <g font-size="13.5" font-weight="700" text-anchor="middle">
+    <text x="660" y="102" fill="#8DF3FB">① Warm-up (WarmUp)<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.006;0.114;0.12;1" values="0;1;1;0;0"/></text>
+    <text x="660" y="102" fill="#7FE3B4">② Fluxo normal (Acquire/Release)<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.12;0.126;0.294;0.30;1" values="0;0;1;1;0;0"/></text>
+    <text x="660" y="102" fill="#E6B450">③ Pico de carga (cresce até MaxSize)<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.30;0.306;0.474;0.48;1" values="0;0;1;1;0;0"/></text>
+    <text x="660" y="102" fill="#E8776F">④ Pool esgotado (AcquireTimeoutMs)<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.48;0.486;0.674;0.68;1" values="0;0;1;1;0;0"/></text>
+    <text x="660" y="102" fill="#2BB6C2">⑤ Recuperação — IdleTimeout + Jitter<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.68;0.686;0.994;1" values="0;0;1;1;0"/></text>
+  </g>
+
+  <!-- Aplicação -->
+  <text x="115" y="132" text-anchor="middle" fill="#5E707C" font-size="10">requisições</text>
+  <g fill="url(#p4d_tok)">
+    <circle r="3.5"><animateMotion dur="1.2s" begin="0s"  repeatCount="indefinite"><mpath xlink:href="#p4d_in"/></animateMotion></circle>
+    <circle r="3.5"><animateMotion dur="1.2s" begin="0.6s" repeatCount="indefinite"><mpath xlink:href="#p4d_in"/></animateMotion></circle>
+  </g>
+  <g filter="url(#p4d_soft)"><rect x="40" y="170" width="150" height="80" rx="12" fill="#16212A" stroke="#2C3B46"/></g>
+  <text x="115" y="204" text-anchor="middle" fill="#E7EDF1" font-size="14.5" font-weight="700">Sua aplicação</text>
+  <text x="115" y="222" text-anchor="middle" fill="#8CA0AC" font-size="10" font-family="ui-monospace,Consolas,monospace">TTriton&lt;T&gt;.Acquire</text>
+
+  <!-- Acquire / Release -->
+  <use xlink:href="#p4d_acq" fill="none" stroke="#33424E" stroke-width="2" marker-end="url(#p4d_arw)"/>
+  <text x="290" y="183" text-anchor="middle" fill="#8DF3FB" font-size="11" font-weight="700">Acquire()</text>
+  <text x="290" y="205" text-anchor="middle" fill="#5E707C" font-size="9">ValidateOnAcquire → SELECT 1</text>
+  <g fill="url(#p4d_tok)" filter="url(#p4d_glow)">
+    <circle r="3.5"><animateMotion dur="1.4s" begin="0s" repeatCount="indefinite"><mpath xlink:href="#p4d_acq"/></animateMotion></circle>
+  </g>
+
+  <use xlink:href="#p4d_rel" fill="none" stroke="#33424E" stroke-width="2" marker-end="url(#p4d_arw)"/>
+  <text x="290" y="225" text-anchor="middle" fill="#7FE3B4" font-size="11" font-weight="700">Release()</text>
+  <text x="290" y="247" text-anchor="middle" fill="#5E707C" font-size="9">ResetOnRelease → ROLLBACK se aberto</text>
+  <g fill="#7FE3B4" filter="url(#p4d_glow)">
+    <circle r="3.5"><animateMotion dur="1.4s" begin="0.7s" repeatCount="indefinite"><mpath xlink:href="#p4d_rel"/></animateMotion></circle>
+  </g>
+
+  <!-- Fila de espera (visível de verdade só na fase 4) -->
+  <rect x="30" y="270" width="200" height="150" rx="12" fill="#12181D" stroke="#22303A" stroke-dasharray="4 4"/>
+  <text x="130" y="290" text-anchor="middle" fill="#5E707C" font-size="10.5" font-weight="700">FILA DE ESPERA</text>
+  <g>
+    <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.48;0.486;0.596;0.60;1" values="0;0;1;1;0;0"/>
+    <circle cx="130" cy="335" r="16" fill="none" stroke="#E6B450" stroke-width="2.5">
+      <animateTransform attributeName="transform" type="rotate" from="0 130 335" to="360 130 335" dur="1.4s" repeatCount="indefinite"/>
+    </circle>
+    <line x1="130" y1="335" x2="130" y2="323" stroke="#E6B450" stroke-width="2.5" stroke-linecap="round"/>
+    <text x="130" y="372" text-anchor="middle" fill="#E6B450" font-size="10.5" font-weight="700">aguardando recurso…</text>
+    <text x="130" y="387" text-anchor="middle" fill="#8CA0AC" font-size="9.5">AcquireTimeoutMs = 5000ms</text>
+  </g>
+  <g>
+    <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.596;0.60;0.674;0.68;1" values="0;0;1;1;0;0"/>
+    <circle cx="130" cy="335" r="20" fill="#2A0F0E" fill-opacity="0.85" stroke="#E8776F" stroke-width="2"/>
+    <text x="130" y="342" text-anchor="middle" fill="#F3A9A3" font-size="18" font-weight="800">✕</text>
+    <text x="130" y="372" text-anchor="middle" fill="#F3A9A3" font-size="10" font-weight="700">Acquire timed out</text>
+    <text x="130" y="387" text-anchor="middle" fill="#D89C97" font-size="9.5">for pool [firedac.pg…]</text>
+  </g>
+
+  <!-- Triton box -->
+  <g filter="url(#p4d_soft)"><rect x="390" y="140" width="650" height="400" rx="16" fill="#16212A" stroke="#2C3B46"/></g>
+  <text x="715" y="170" text-anchor="middle" fill="#E7EDF1" font-size="16" font-weight="800">Triton</text>
+  <text x="715" y="188" text-anchor="middle" fill="#8CA0AC" font-size="10" font-family="ui-monospace,Consolas,monospace">TTriton&lt;TFDConnection&gt;</text>
+
+  <!-- status por fase, dentro do box (7 estados: P1,P2,P3,P4 + 3 sub-fases de P5) -->
+  <g font-size="12.5" font-weight="700" text-anchor="middle">
+    <text x="715" y="214" fill="#8DF3FB">criando as 10 instâncias mínimas (WarmUp)<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.006;0.114;0.12;1" values="0;1;1;0;0"/></text>
+    <text x="715" y="214" fill="#7FE3B4">10/10 ativas — acquire/release contínuo<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.12;0.126;0.294;0.30;1" values="0;0;1;1;0;0"/></text>
+    <text x="715" y="214" fill="#E6B450">crescendo além do mínimo, até MaxSize=50<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.30;0.306;0.474;0.48;1" values="0;0;1;1;0;0"/></text>
+    <text x="715" y="214" fill="#E8776F">50/50 — POOL ESGOTADO (MaxSize atingido)<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.48;0.486;0.674;0.68;1" values="0;0;1;1;0;0"/></text>
+    <text x="715" y="214" fill="#2BB6C2">carga caiu — extras liberadas, cronômetro inicia<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.68;0.684;0.746;0.75;1" values="0;0;1;1;0;0"/></text>
+    <text x="715" y="214" fill="#2BB6C2">10 fixas + extras aguardando IdleTimeout+Jitter<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.746;0.75;0.876;0.88;1" values="0;0;1;1;0;0"/></text>
+    <text x="715" y="214" fill="#2BB6C2">housekeeper varre e fecha em ondas → volta a 10<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.876;0.88;0.996;1" values="0;0;1;1;0"/></text>
+  </g>
+
+  <!-- cerca protetora: as 10 mínimas nunca saem daqui, em nenhuma fase -->
+  <rect x="404" y="264" width="428" height="48" rx="10" fill="none" stroke="#2BB6C2" stroke-width="1.5" opacity="0.5"/>
+
+  <!-- jitter badges das extras: instante real de evicção, sorteado em [IdleTimeoutMs - IdleTimeoutJitterMs, IdleTimeoutMs] -->
+  <g font-size="9" font-weight="700" text-anchor="middle" font-family="ui-monospace,Consolas,monospace">
+    <g fill="#0E2018" stroke="#2E6B50">
+      <rect x="843" y="248" width="28" height="14" rx="7"/>
+      <rect x="885" y="248" width="28" height="14" rx="7"/>
+      <rect x="927" y="248" width="28" height="14" rx="7"/>
+      <rect x="969" y="248" width="28" height="14" rx="7"/>
+    </g>
+    <g fill="#7FE3B4">
+      <text x="857" y="258">25s<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.75;0.754;0.900;0.904;1" values="0;0;1;1;0;0"/></text>
+      <text x="899" y="258">27s<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.75;0.754;0.940;0.944;1" values="0;0;1;1;0;0"/></text>
+      <text x="941" y="258">28s<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.75;0.754;0.940;0.944;1" values="0;0;1;1;0;0"/></text>
+      <text x="983" y="258">30s<animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.75;0.754;0.980;0.984;1" values="0;0;1;1;0;0"/></text>
+    </g>
+  </g>
+
+  <!-- 10 slots (MinSize) -->
+  <g id="p4d_core_base">
+    <rect x="410" y="272" width="34" height="34" rx="6" fill="#1C2A34" stroke="#324450"/>
+    <rect x="452" y="272" width="34" height="34" rx="6" fill="#1C2A34" stroke="#324450"/>
+    <rect x="494" y="272" width="34" height="34" rx="6" fill="#1C2A34" stroke="#324450"/>
+    <rect x="536" y="272" width="34" height="34" rx="6" fill="#1C2A34" stroke="#324450"/>
+    <rect x="578" y="272" width="34" height="34" rx="6" fill="#1C2A34" stroke="#324450"/>
+    <rect x="620" y="272" width="34" height="34" rx="6" fill="#1C2A34" stroke="#324450"/>
+    <rect x="662" y="272" width="34" height="34" rx="6" fill="#1C2A34" stroke="#324450"/>
+    <rect x="704" y="272" width="34" height="34" rx="6" fill="#1C2A34" stroke="#324450"/>
+    <rect x="746" y="272" width="34" height="34" rx="6" fill="#1C2A34" stroke="#324450"/>
+    <rect x="788" y="272" width="34" height="34" rx="6" fill="#1C2A34" stroke="#324450"/>
+  </g>
+
+  <!-- fase 2: onda de acquire/release (dourado pulsando) -->
+  <g>
+    <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.12;0.126;0.294;0.30;1" values="0;0;1;1;0;0"/>
+    <rect x="410" y="272" width="34" height="34" rx="6" fill="#E6B450"><animate attributeName="opacity" values="0;0.9;0" dur="1.6s" begin="0s" repeatCount="indefinite"/></rect>
+    <rect x="452" y="272" width="34" height="34" rx="6" fill="#E6B450"><animate attributeName="opacity" values="0;0.9;0" dur="1.6s" begin="0.32s" repeatCount="indefinite"/></rect>
+    <rect x="494" y="272" width="34" height="34" rx="6" fill="#E6B450"><animate attributeName="opacity" values="0;0.9;0" dur="1.6s" begin="0.64s" repeatCount="indefinite"/></rect>
+    <rect x="536" y="272" width="34" height="34" rx="6" fill="#E6B450"><animate attributeName="opacity" values="0;0.9;0" dur="1.6s" begin="0.96s" repeatCount="indefinite"/></rect>
+    <rect x="578" y="272" width="34" height="34" rx="6" fill="#E6B450"><animate attributeName="opacity" values="0;0.9;0" dur="1.6s" begin="1.28s" repeatCount="indefinite"/></rect>
+    <rect x="620" y="272" width="34" height="34" rx="6" fill="#E6B450"><animate attributeName="opacity" values="0;0.9;0" dur="1.6s" begin="0.16s" repeatCount="indefinite"/></rect>
+    <rect x="662" y="272" width="34" height="34" rx="6" fill="#E6B450"><animate attributeName="opacity" values="0;0.9;0" dur="1.6s" begin="0.48s" repeatCount="indefinite"/></rect>
+    <rect x="704" y="272" width="34" height="34" rx="6" fill="#E6B450"><animate attributeName="opacity" values="0;0.9;0" dur="1.6s" begin="0.80s" repeatCount="indefinite"/></rect>
+    <rect x="746" y="272" width="34" height="34" rx="6" fill="#E6B450"><animate attributeName="opacity" values="0;0.9;0" dur="1.6s" begin="1.12s" repeatCount="indefinite"/></rect>
+    <rect x="788" y="272" width="34" height="34" rx="6" fill="#E6B450"><animate attributeName="opacity" values="0;0.9;0" dur="1.6s" begin="1.44s" repeatCount="indefinite"/></rect>
+  </g>
+
+  <!-- fases 3+4: todos os 10 slots plenamente utilizados (dourado -> coral) -->
+  <rect x="405" y="267" width="422" height="44" rx="9" fill="#E6B450">
+    <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.30;0.306;0.674;0.68;1" values="0;0;1;1;0;0"/>
+    <animate attributeName="fill" dur="36s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.30;0.48;1" values="#E6B450;#E6B450;#E8776F;#E8776F"/>
+  </rect>
+
+  <!-- fase 5: release/reset em onda (verde) confirmando devolução ao pool -->
+  <g>
+    <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.68;0.686;0.746;0.75;1" values="0;0;1;1;0"/>
+    <rect x="410" y="272" width="34" height="34" rx="6" fill="#7FE3B4"><animate attributeName="opacity" values="0;0.9;0" dur="1.2s" begin="0s" repeatCount="indefinite"/></rect>
+    <rect x="452" y="272" width="34" height="34" rx="6" fill="#7FE3B4"><animate attributeName="opacity" values="0;0.9;0" dur="1.2s" begin="0.1s" repeatCount="indefinite"/></rect>
+    <rect x="494" y="272" width="34" height="34" rx="6" fill="#7FE3B4"><animate attributeName="opacity" values="0;0.9;0" dur="1.2s" begin="0.2s" repeatCount="indefinite"/></rect>
+    <rect x="536" y="272" width="34" height="34" rx="6" fill="#7FE3B4"><animate attributeName="opacity" values="0;0.9;0" dur="1.2s" begin="0.3s" repeatCount="indefinite"/></rect>
+    <rect x="578" y="272" width="34" height="34" rx="6" fill="#7FE3B4"><animate attributeName="opacity" values="0;0.9;0" dur="1.2s" begin="0.4s" repeatCount="indefinite"/></rect>
+    <rect x="620" y="272" width="34" height="34" rx="6" fill="#7FE3B4"><animate attributeName="opacity" values="0;0.9;0" dur="1.2s" begin="0.5s" repeatCount="indefinite"/></rect>
+    <rect x="662" y="272" width="34" height="34" rx="6" fill="#7FE3B4"><animate attributeName="opacity" values="0;0.9;0" dur="1.2s" begin="0.6s" repeatCount="indefinite"/></rect>
+    <rect x="704" y="272" width="34" height="34" rx="6" fill="#7FE3B4"><animate attributeName="opacity" values="0;0.9;0" dur="1.2s" begin="0.7s" repeatCount="indefinite"/></rect>
+    <rect x="746" y="272" width="34" height="34" rx="6" fill="#7FE3B4"><animate attributeName="opacity" values="0;0.9;0" dur="1.2s" begin="0.8s" repeatCount="indefinite"/></rect>
+    <rect x="788" y="272" width="34" height="34" rx="6" fill="#7FE3B4"><animate attributeName="opacity" values="0;0.9;0" dur="1.2s" begin="0.9s" repeatCount="indefinite"/></rect>
+  </g>
+
+  <text x="616" y="332" text-anchor="middle" fill="#93A7B3" font-size="10.5" font-weight="700">MinSize = 10 (sempre ativas)</text>
+  <text x="616" y="348" text-anchor="middle" fill="#8DF3FB" font-size="9" font-weight="700">🔒 IdleTimeout nunca as fecha — MaxLifetime recicla, só ao usar/devolver (lazy)</text>
+
+  <!-- 4 slots extras (representando crescimento até MaxSize=50) -->
+  <rect x="840" y="272" width="34" height="34" rx="6" fill="none" stroke="#324450" stroke-width="1.5" stroke-dasharray="3 4" opacity="0.6"/>
+  <rect x="882" y="272" width="34" height="34" rx="6" fill="none" stroke="#324450" stroke-width="1.5" stroke-dasharray="3 4" opacity="0.6"/>
+  <rect x="924" y="272" width="34" height="34" rx="6" fill="none" stroke="#324450" stroke-width="1.5" stroke-dasharray="3 4" opacity="0.6"/>
+  <rect x="966" y="272" width="34" height="34" rx="6" fill="none" stroke="#324450" stroke-width="1.5" stroke-dasharray="3 4" opacity="0.6"/>
+
+  <rect x="840" y="272" width="34" height="34" rx="6" fill="#E6B450">
+    <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.300;0.315;0.900;0.904;1" values="0;0;1;1;0;0"/>
+    <animate attributeName="fill" dur="36s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.30;0.48;1" values="#E6B450;#E6B450;#E8776F;#E8776F"/>
+  </rect>
+  <rect x="882" y="272" width="34" height="34" rx="6" fill="#E6B450">
+    <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.315;0.330;0.940;0.944;1" values="0;0;1;1;0;0"/>
+    <animate attributeName="fill" dur="36s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.30;0.48;1" values="#E6B450;#E6B450;#E8776F;#E8776F"/>
+  </rect>
+  <rect x="924" y="272" width="34" height="34" rx="6" fill="#E6B450">
+    <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.330;0.345;0.940;0.944;1" values="0;0;1;1;0;0"/>
+    <animate attributeName="fill" dur="36s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.30;0.48;1" values="#E6B450;#E6B450;#E8776F;#E8776F"/>
+  </rect>
+  <rect x="966" y="272" width="34" height="34" rx="6" fill="#E6B450">
+    <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.345;0.360;0.980;0.984;1" values="0;0;1;1;0;0"/>
+    <animate attributeName="fill" dur="36s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.30;0.48;1" values="#E6B450;#E6B450;#E8776F;#E8776F"/>
+  </rect>
+
+  <text x="920" y="332" text-anchor="middle" fill="#93A7B3" font-size="10.5" font-weight="700">+ até 40 extras (MaxSize = 50)</text>
+
+  <!-- linha inferior: alterna entre descrição das extras e status do housekeeper (sub-fase 3) -->
+  <text x="920" y="348" text-anchor="middle" fill="#5E707C" font-size="9">elásticas — fechadas por IdleTimeoutMs + IdleTimeoutJitterMs
+    <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.876;0.88;1" values="1;1;0;0"/>
+  </text>
+  <text x="920" y="348" text-anchor="middle" fill="#2BB6C2" font-size="9" font-weight="700">🧹 housekeeper varrendo — fecha quem já venceu
+    <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.876;0.88;0.996;1" values="0;0;1;1;0"/>
+  </text>
+
+  <!-- housekeeper: pequeno scan discreto passando pelas extras (sub-fase 3 de P5) -->
+  <g>
+    <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.876;0.88;0.996;1" values="0;0;1;1;0"/>
+    <g fill="#2BB6C2" filter="url(#p4d_glow)">
+      <circle r="3" cy="289">
+        <animateMotion dur="1.44s" repeatCount="indefinite" path="M840 0 L1000 0 L840 0"/>
+      </circle>
+    </g>
+  </g>
+
+  <!-- mecanismo IdleTimeout + IdleTimeoutJitterMs: 3 mensagens explicativas em sequência -->
+  <g font-size="10.5" text-anchor="middle">
+    <text x="715" y="382" fill="#8CA0AC">Extras liberadas → cada uma guarda seu próprio <tspan fill="#E7EDF1" font-weight="700">last_released = agora</tspan>
+      <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.68;0.684;0.746;0.75;1" values="0;0;1;1;0;0"/>
+    </text>
+    <text x="715" y="382" fill="#8CA0AC"><tspan fill="#E7EDF1" font-weight="700">IdleTimeoutJitterMs</tspan> sorteia a evicção entre 25000 e 30000ms — jitter próprio, separado do MaxLifetime
+      <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.746;0.75;0.876;0.88;1" values="0;0;1;1;0;0"/>
+    </text>
+    <text x="715" y="382" fill="#8CA0AC">housekeeper roda a cada <tspan fill="#E7EDF1" font-weight="700">30000ms</tspan> e fecha só quem já cruzou o próprio limite — por isso a saída é escalonada
+      <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.876;0.88;0.996;1" values="0;0;1;1;0"/>
+    </text>
+  </g>
+
+  <!-- gauge: borrowed / capacidade -->
+  <text x="705" y="440" text-anchor="middle" fill="#8CA0AC" font-size="10">recursos emprestados (borrowed) / capacidade</text>
+  <rect x="410" y="452" width="590" height="16" rx="8" fill="#1C2A34" stroke="#324450"/>
+  <rect x="410" y="452" width="118" height="16" rx="8" fill="#7FE3B4">
+    <animate attributeName="width" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.12;0.30;0.48;0.68;1" values="0;118;118;590;590;118"/>
+    <animate attributeName="fill" dur="36s" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.12;0.30;0.48;0.68;1" values="#2BB6C2;#7FE3B4;#E6B450;#E8776F;#7FE3B4;#7FE3B4"/>
+  </rect>
+  <line x1="528" y1="450" x2="528" y2="470" stroke="#5E707C" stroke-width="1.5"/>
+  <text x="528" y="484" text-anchor="middle" fill="#5E707C" font-size="9.5">min=10</text>
+  <text x="995" y="484" text-anchor="end" fill="#5E707C" font-size="9.5">max=50</text>
+
+  <!-- Recurso pool ado (exemplo: FireDAC/Postgres) -->
+  <g filter="url(#p4d_soft)">
+    <path d="M1110 266 v100 a75 11 0 0 0 150 0 v-100" fill="#16212A" stroke="#2C3B46"/>
+    <ellipse cx="1185" cy="266" rx="75" ry="11" fill="#1C2A34" stroke="#324450"/>
+  </g>
+  <text x="1185" y="320" text-anchor="middle" fill="#E7EDF1" font-size="13" font-weight="700">Postgres</text>
+  <text x="1185" y="337" text-anchor="middle" fill="#93A7B3" font-size="9.5" font-family="ui-monospace,Consolas,monospace">TTritonFireDACAdapter</text>
+  <text x="1185" y="354" text-anchor="middle" fill="#5E707C" font-size="8.5">(ou NetHTTP / SMTP via outros adapters)</text>
+
+  <use xlink:href="#p4d_q1" fill="none" stroke="#33424E" stroke-width="2" marker-end="url(#p4d_arw)"/>
+  <use xlink:href="#p4d_q2" fill="none" stroke="#33424E" stroke-width="2" marker-end="url(#p4d_arw)"/>
+  <g fill="url(#p4d_tok)" filter="url(#p4d_glow)">
+    <circle r="3"><animateMotion dur="0.9s" begin="0s"   repeatCount="indefinite"><mpath xlink:href="#p4d_q1"/></animateMotion></circle>
+    <circle r="3"><animateMotion dur="0.9s" begin="0.45s" repeatCount="indefinite"><mpath xlink:href="#p4d_q2"/></animateMotion></circle>
+  </g>
+
+  <!-- legenda de cores -->
+  <g font-size="10.5" fill="#93A7B3">
+    <rect x="45" y="638" width="14" height="14" rx="3" fill="#1C2A34" stroke="#324450"/><text x="65" y="649">livre (idle)</text>
+    <rect x="200" y="638" width="14" height="14" rx="3" fill="#E6B450"/><text x="220" y="649">emprestado (borrowed)</text>
+    <rect x="415" y="638" width="14" height="14" rx="3" fill="#E8776F"/><text x="435" y="649">esgotado / falha</text>
+    <rect x="595" y="638" width="14" height="14" rx="3" fill="#7FE3B4"/><text x="615" y="649">liberado (release/reset ok)</text>
+  </g>
+
+  <!-- badges de configuração (com glow na fase em que atuam) -->
+  <g font-size="11.5" font-weight="700">
+    <rect x="45"  y="672" width="205" height="30" rx="15" fill="#16212A" stroke="#2C3B46"/>
+    <rect x="45"  y="672" width="205" height="30" rx="15" fill="none" stroke="#8DF3FB" stroke-width="2">
+      <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.006;0.114;0.12;0.68;0.686;0.994;1" values="0;1;1;0;0;1;1;0"/>
+    </rect>
+    <text x="147" y="691" text-anchor="middle" fill="#E7EDF1">MinSize = 10</text>
+
+    <rect x="262" y="672" width="205" height="30" rx="15" fill="#16212A" stroke="#2C3B46"/>
+    <rect x="262" y="672" width="205" height="30" rx="15" fill="none" stroke="#E6B450" stroke-width="2">
+      <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.30;0.306;0.674;0.68;1" values="0;0;1;1;0;0"/>
+    </rect>
+    <text x="364" y="691" text-anchor="middle" fill="#E7EDF1">MaxSize = 50</text>
+
+    <rect x="479" y="672" width="205" height="30" rx="15" fill="#16212A" stroke="#2C3B46"/>
+    <rect x="479" y="672" width="205" height="30" rx="15" fill="none" stroke="#E8776F" stroke-width="2">
+      <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.48;0.486;0.674;0.68;1" values="0;0;1;1;0;0"/>
+    </rect>
+    <text x="581" y="691" text-anchor="middle" fill="#E7EDF1">AcquireTimeoutMs = 5000</text>
+
+    <rect x="716" y="672" width="235" height="30" rx="15" fill="#16212A" stroke="#2C3B46"/>
+    <rect x="716" y="672" width="235" height="30" rx="15" fill="none" stroke="#2BB6C2" stroke-width="2">
+      <animate attributeName="opacity" dur="36s" repeatCount="indefinite" calcMode="linear" keyTimes="0;0.68;0.686;0.994;1" values="0;0;1;1;0"/>
+    </rect>
+    <text x="833" y="691" text-anchor="middle" fill="#E7EDF1" font-size="10.5">IdleTimeout=30s (jitter=5s)</text>
+
+    <rect x="967" y="672" width="220" height="30" rx="15" fill="#16212A" stroke="#2C3B46"/>
+    <text x="1077" y="691" text-anchor="middle" fill="#93A7B3" font-size="9.5">MaxLifetime=30min (jitter=60s)</text>
+  </g>
+
+  <text x="45" y="716" fill="#5E707C" font-size="9.5">Triton — pool de recursos genérico para Delphi (FireDAC · NetHTTP · SMTP)</text>
+</svg>
