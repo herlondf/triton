@@ -63,27 +63,6 @@ Triton addresses all of these by separating the pool core from adapter policy, e
 
 ---
 
-## Architecture
-
-Triton is organized in three layers: the core does not know about connections, transactions, or drivers; the adapter decides how to create, validate, reset, and destroy the resource.
-
-```
-Samples / Tests
-       │
-       ▼
-   Adapters          ← resource-specific policies (FireDAC, THTTPClient, TIdSMTP, custom…)
-       │
-       ▼
- Adapter base        ← ITritonAdapter<T> lifecycle hooks contract
-       │
-       ▼
-    Core             ← concurrency, slot state machine, queue, capacity, metrics
-```
-
-Details on each layer in the [playbook](./docs/playbook/01-overview/architecture-layers.md).
-
----
-
 ## Pool Lifecycle in Motion
 
 <p align="center">
@@ -91,73 +70,6 @@ Details on each layer in the [playbook](./docs/playbook/01-overview/architecture
 </p>
 
 Five phases, one 36-second loop: **warm-up** creates `MinSize` instances up front; **normal flow** cycles the same instances through `Acquire`/`Release`; a **load spike** grows the pool past `MinSize` up to `MaxSize`; **exhaustion** shows what a caller actually sees when every slot is borrowed and `AcquireTimeoutMs` runs out; **recovery** is where `IdleTimeoutMs` and `IdleTimeoutJitterMs` do their job: extras close in a staggered wave instead of all at once, while the `MinSize` instances stay put the entire time (they're only ever recycled lazily by `MaxLifetimeMs`, on the next `Acquire` or `Release`, never proactively evicted by the housekeeper).
-
----
-
-## Quick Start
-
-### 1. Define an adapter for your resource
-
-```delphi
-uses Triton.Core, Triton.Adapter.Interfaces;
-
-type
-  TMyAdapter = class(TInterfacedObject, ITritonAdapter<TMyConnection>)
-  public
-    function  CreateInstance: TMyConnection;
-    procedure DestroyInstance(AInstance: TMyConnection);
-    function  ValidateOnAcquire(AInstance: TMyConnection): Boolean;
-    function  ResetOnRelease(AInstance: TMyConnection): Boolean;
-    function  CanRecycle(AInstance: TMyConnection): Boolean;
-    function  Name: string;
-  end;
-```
-
-### 2. Create and warm up the pool
-
-```delphi
-uses Triton.Core, Triton.Core.Options;
-
-var
-  LOptions: TTritonOptions;
-  LPool: ITriton<TMyConnection>;
-begin
-  LOptions := DefaultTritonOptions;
-  LOptions.MinSize              := 5;
-  LOptions.MaxSize              := 20;
-  LOptions.AcquireTimeoutMs     := 3000;
-  LOptions.IdleTimeoutMs        := 60000;
-  LOptions.MaxLifetimeMs        := 1800000;
-  LOptions.MaxPendingWaiters    := 50;
-  LOptions.ValidateOnAcquire    := True;
-  LOptions.ResetOnRelease       := True;
-  LOptions.IdleReusePolicy      := irpLIFO;
-  LOptions.HousekeeperIntervalMs := 30000;
-
-  LPool := TTriton<TMyConnection>.New(TMyAdapter.Create, LOptions);
-  LPool.WarmUp(LOptions.MinSize);
-end;
-```
-
-### 3. Acquire and release
-
-```delphi
-var
-  LLease: ITritonLease<TMyConnection>;
-begin
-  LLease := LPool.Acquire;
-  try
-    DoWork(LLease.Instance);
-    LLease.Release;   // resets state, returns resource to the idle queue
-  except
-    LLease.Discard;   // destroys the slot, pool creates a fresh one next time
-    raise;
-  end;
-  LLease := nil;
-end;
-```
-
-Non-blocking acquire with backpressure via `TryAcquire` lives in the [Non-blocking acquire](./docs/playbook/05-recipes/try-acquire.md) recipe.
 
 ---
 
@@ -182,26 +94,6 @@ Non-blocking acquire with backpressure via `TryAcquire` lives in the [Non-blocki
 | `MetricsEnabled` | Boolean | True | Collect detailed acquire latency percentiles and peaks |
 | `OnLeakDetected` | Callback | nil | Called when a suspected lease leak is detected |
 | `OnObservation` | Callback | nil | Receives structured `TTritonObservation` events |
-
----
-
-## Adapters
-
-Implement `ITritonAdapter<T>` to pool any resource: `CreateInstance`, `DestroyInstance`, `ValidateOnAcquire`, `ResetOnRelease`, `CanRecycle`, and `Name`. Full contract in the [playbook](./docs/playbook/02-core-concepts/adapter-contract.md).
-
-### Included Adapters
-
-| Adapter | Resource | Unit |
-|---------|---------|------|
-| `TTritonFireDACAdapter` | `TFDConnection`, any FireDAC driver (PG, MSSQL, MySQL, Oracle…) | `Triton.Adapter.FireDAC` |
-| `TTritonNetHTTPAdapter` | `THTTPClient`, Delphi built-in HTTP client, zero extra deps | `Triton.Adapter.NetHTTP` |
-| `TTritonSMTPAdapter` | `TIdSMTP`, Indy SMTP with SSL/STARTTLS support | `Triton.Adapter.SMTP` |
-
----
-
-## Metrics and Observability
-
-`LPool.Snapshot` returns counters, peaks, and latency percentiles (`P95AcquireMs`, `P99AcquireMs`); `OnObservation` emits structured events (timeout, create/validate/reset failures, leaks, housekeeper) to your logging or APM backend. Details and examples in the [playbook](./docs/playbook/04-operations/metrics-and-snapshot.md).
 
 ---
 
