@@ -1,4 +1,4 @@
-﻿# Triton
+# Triton
 
 > *Son of Poseidon, guardian of the depths: holds what must not be lost.*
 
@@ -12,7 +12,12 @@
 </p>
 
 <p align="center">
-  <a href="./LICENSE">MIT</a> •
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/Delphi-12%2B-red?style=flat-square" alt="Delphi 12+">
+  <img src="https://img.shields.io/badge/tests-30%20passing-brightgreen?style=flat-square" alt="30 tests passing">
+</p>
+
+<p align="center">
   <a href="./docs/playbook/README.md">Playbook</a> •
   <a href="./docs/CONTRIBUTING.md">Contributing</a>
 </p>
@@ -60,7 +65,7 @@ Triton addresses all of these by separating the pool core from adapter policy, e
 
 ## Architecture
 
-Triton is organized in three layers. Each layer depends only on the one below it.
+Triton is organized in three layers: the core does not know about connections, transactions, or drivers; the adapter decides how to create, validate, reset, and destroy the resource.
 
 ```
 Samples / Tests
@@ -75,7 +80,7 @@ Samples / Tests
     Core             ← concurrency, slot state machine, queue, capacity, metrics
 ```
 
-**The core does not know about connections, transactions, or drivers.** It coordinates slot state, concurrency, capacity, wait queues, timeouts, lifetimes, and metrics. The adapter decides how to create, validate, reset, and destroy the resource.
+Details on each layer in the [playbook](./docs/playbook/01-overview/architecture-layers.md).
 
 ---
 
@@ -152,27 +157,7 @@ begin
 end;
 ```
 
-### 4. Non-blocking acquire (with backpressure)
-
-```delphi
-var
-  LLease: ITritonLease<TMyConnection>;
-begin
-  if not LPool.TryAcquire(500, LLease) then
-  begin
-    // pool exhausted: return 503, use a fallback, etc.
-    Exit;
-  end;
-  try
-    DoWork(LLease.Instance);
-    LLease.Release;
-  except
-    LLease.Discard;
-    raise;
-  end;
-  LLease := nil;
-end;
-```
+Non-blocking acquire with backpressure via `TryAcquire` lives in the [Non-blocking acquire](./docs/playbook/05-recipes/try-acquire.md) recipe.
 
 ---
 
@@ -200,23 +185,14 @@ end;
 
 ---
 
-## Adapter Contract
+## Adapters
 
-Implement `ITritonAdapter<T>` to pool any resource:
-
-| Method | Responsibility |
-|--------|---------------|
-| `CreateInstance` | Allocate and connect a new resource |
-| `DestroyInstance` | Safely free the resource |
-| `ValidateOnAcquire` | Health check before delivery (e.g. `SELECT 1`) |
-| `ResetOnRelease` | Clean resource state before reuse (e.g. `ROLLBACK`) |
-| `CanRecycle` | Return `False` to discard instead of recycling |
-| `Name` | Human-readable adapter name for diagnostics |
+Implement `ITritonAdapter<T>` to pool any resource: `CreateInstance`, `DestroyInstance`, `ValidateOnAcquire`, `ResetOnRelease`, `CanRecycle`, and `Name`. Full contract in the [playbook](./docs/playbook/02-core-concepts/adapter-contract.md).
 
 ### Included Adapters
 
 | Adapter | Resource | Unit |
-|---------|----------|------|
+|---------|---------|------|
 | `TTritonFireDACAdapter` | `TFDConnection`, any FireDAC driver (PG, MSSQL, MySQL, Oracle…) | `Triton.Adapter.FireDAC` |
 | `TTritonNetHTTPAdapter` | `THTTPClient`, Delphi built-in HTTP client, zero extra deps | `Triton.Adapter.NetHTTP` |
 | `TTritonSMTPAdapter` | `TIdSMTP`, Indy SMTP with SSL/STARTTLS support | `Triton.Adapter.SMTP` |
@@ -225,109 +201,21 @@ Implement `ITritonAdapter<T>` to pool any resource:
 
 ## Metrics and Observability
 
-`LPool.Snapshot` returns a `TTritonMetricsSnapshot`:
-
-```delphi
-var S := LPool.Snapshot;
-WriteLn('Idle    : ', S.IdleCount);
-WriteLn('Borrowed: ', S.BorrowedCount);
-WriteLn('P95 acq : ', S.P95AcquireMs:0:2, 'ms');
-WriteLn('Rejected: ', S.AcquireRejectedCount);
-WriteLn('Leaks   : ', S.LeakDetectedCount);
-```
-
-For event-driven observability, wire up `OnObservation`:
-
-```delphi
-LOptions.OnObservation := procedure(const AObs: TTritonObservation)
-begin
-  // forward to your logging/tracing backend
-  Logger.Warn('[%s] %s: %s', [
-    AObs.PoolName,
-    GetEnumName(TypeInfo(TTritonObservationKind), Ord(AObs.Kind)),
-    AObs.Detail
-  ]);
-end;
-```
-
-Observation kinds emitted by the core:
-
-| Kind | When |
-|------|------|
-| `poAcquireTimeout` | Acquire timed out waiting for a slot |
-| `poAcquireRejected` | `MaxPendingWaiters` quota reached |
-| `poCreateFailure` | Adapter failed to create a new instance |
-| `poValidationFailure` | `ValidateOnAcquire` returned `False` |
-| `poResetFailure` | `ResetOnRelease` raised an exception |
-| `poRecycleFailure` | `CanRecycle` returned `False` or raised |
-| `poKeepAliveFailure` | Keep-alive probe failed |
-| `poLeakDetected` | Lease held longer than `LeakDetectionThresholdMs` |
-| `poHousekeeperFailure` | Background maintenance cycle raised an exception |
-
----
-
-## Building
-
-The project uses Delphi 12 (RAD Studio). No external runtime dependencies beyond the Delphi RTL; adapters require only what they wrap (FireDAC, IndyProtocols).
-
-Open any `.dproj` directly in the Delphi IDE, or build via MSBuild:
-
-```powershell
-msbuild samples\01-fake-adapter\Triton.Sample.Fake.dproj /p:Config=Release /p:Platform=Win32
-```
-
----
-
-## Tests
-
-The DUnitX suite lives in `tests/` and covers 24 test cases:
-
-- Core lifecycle (create, acquire, release, discard, shutdown)
-- Timeout and rejection under concurrency
-- `MaxLifetimeMs`, `ExpirationJitterMs`, `IdleTimeoutMs`
-- `WarmUp`, `EvictIdle`, `KeepAlive`
-- Leak detection threshold and callback
-- `IdleReusePolicy` (FIFO and LIFO)
-- Create failure, validation failure, reset failure, recycle failure
-- `OnObservation` structured events
-- Housekeeper background worker
-
-```powershell
-msbuild tests\Triton.Tests.dproj /p:Config=Release /p:Platform=Win32
-```
+`LPool.Snapshot` returns counters, peaks, and latency percentiles (`P95AcquireMs`, `P99AcquireMs`); `OnObservation` emits structured events (timeout, create/validate/reset failures, leaks, housekeeper) to your logging or APM backend. Details and examples in the [playbook](./docs/playbook/04-operations/metrics-and-snapshot.md).
 
 ---
 
 ## Performance & Benchmarks
 
-Triton is measured at two levels: an isolated **pool microbenchmark** that stresses only the acquire/release primitive, and a **real-world soak** that swaps Triton in for another pool under an identical HTTP + database workload.
-
-### Pool primitive (microbenchmark)
-
-A tight `Acquire`/`Release` loop across N worker threads over a fake (no-I/O) resource isolates the cost of the pool itself: the 3-state futex lock and the lease free-list. This is where the design pays off: an uncontended acquire/release is a pure atomic store with **zero syscalls** (the lock only wakes a futex when a waiter is actually parked), and the hot path allocates **nothing** (leases are recycled, not heap-allocated per acquire).
-
-### Real-world soak (same server, same driver; only the pool differs)
-
-To measure the pool in isolation from the rest of the stack, the **same** HTTP server and the **same** database driver (ADRConnection) were run with two pools (Triton and a mature reference pool) under an identical CRUD + ping workload driven by [k6](https://k6.io). Only the pooling primitive changes between runs, so any delta is the pool.
-
-Endurance run: **2000 virtual users, 20 minutes**, ~40:1 pool contention (pool size 50), PostgreSQL:
+Measured at two levels: an isolated microbenchmark of the `Acquire`/`Release` primitive (zero syscalls on the uncontended path, no allocation on the hot path) and a real-world soak (same HTTP server, same database driver, only the pool differs) with **2000 virtual users for 20 minutes**, ~40:1 pool contention, PostgreSQL:
 
 | Metric | Reference pool | **Triton** |
 |---|---|---|
-| Requests served | 1,122,415 | **1,189,696** |
 | Throughput | 912 req/s | **967 req/s** (+6%) |
-| Failures | 3.01% | **2.77%** |
 | Median latency | 270 ms | **228 ms** (−16%) |
 | p95 latency | 2.15 s | **1.83 s** (−15%) |
-| Crashes / access violations | none | none |
 
-Both pools stayed up for the entire run (over a **million requests each**) with zero crashes and zero access violations under sustained churn.
-
-Reading the numbers honestly: under **moderate** load the two pools are effectively tied. The CRUD workload is database-bound, so the pool overhead (microseconds) is masked by query latency (milliseconds). The gap opens under **high contention**: the more threads compete for a slot, the more the 3-state lock and the allocation-free acquire matter, and Triton pulls ahead on throughput, tail latency and failure rate.
-
-> **Takeaway:** at low concurrency Triton is a wash against a lean pool (both are dominated by the resource, not the pool). Its advantage is the **tail under saturation** and **predictable behavior under sustained churn**.
-
-To reproduce: `samples/06-benchmark-pool-latency` measures acquire/release latency on the pool primitive, and `samples/05-benchmark-sqlite` runs the pool behind a real SQLite resource. The end-to-end soak swaps the pool behind an HTTP service and drives it with a load generator ([k6](https://k6.io)).
+> Under moderate load the two pools are effectively tied; Triton's advantage shows up under **high contention**, in tail latency and failure rate. Reproduce with `samples/05-benchmark-sqlite` and `samples/06-benchmark-pool-latency`.
 
 ---
 
@@ -340,12 +228,6 @@ To reproduce: `samples/06-benchmark-pool-latency` measures acquire/release laten
 | [Npgsql](https://github.com/npgsql/npgsql) | Pool as first-class infrastructure, pluggable observability |
 | [Go sync.Pool](https://pkg.go.dev/sync) | Hot path design reference (per-core sharding considered, not adopted) |
 | [ASP.NET Core ObjectPool](https://learn.microsoft.com/en-us/aspnet/core/performance/objectpool) | Explicit `Create` / `Return` lifecycle with reset policy |
-
----
-
-## Contributing
-
-See [CONTRIBUTING.md](./docs/CONTRIBUTING.md) for guidelines on adapters, tests, playbook updates and pull request flow.
 
 ---
 
@@ -378,6 +260,12 @@ The full reference lives in the [Playbook](./docs/playbook/README.md), a modular
 | [**Hermes**](https://github.com/herlondf/hermes) | Messenger of the gods, guide between realms | Redis client (key-value, pub/sub, messaging) |
 | [**Hefesto**](https://github.com/herlondf/hefesto) | Forgemaster of the gods, works unseen | Background jobs (queues, workers, retry, scheduling) |
 | [**Apollo**](https://github.com/herlondf/apollo) | God of light and truth, brings things to light | Structured logging (async sinks, OTLP, Seq, Loki, Datadog) |
+
+---
+
+## Contributing
+
+See [CONTRIBUTING.md](./docs/CONTRIBUTING.md) for guidelines on adapters, tests, playbook updates and pull request flow. *(Contributing docs are pt-BR only, per project convention.)*
 
 ---
 

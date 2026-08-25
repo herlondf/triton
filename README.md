@@ -1,4 +1,4 @@
-﻿# Triton
+# Triton
 
 > *Filho de Poseidon, guardião das profundezas: retém o que não pode se perder.*
 
@@ -12,7 +12,12 @@
 </p>
 
 <p align="center">
-  <a href="./LICENSE">MIT</a> •
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/licença-MIT-green?style=flat-square" alt="Licença MIT"></a>
+  <img src="https://img.shields.io/badge/Delphi-12%2B-red?style=flat-square" alt="Delphi 12+">
+  <img src="https://img.shields.io/badge/testes-30%20passando-brightgreen?style=flat-square" alt="30 testes passando">
+</p>
+
+<p align="center">
   <a href="./docs/playbook_pt-br/README.md">Playbook</a> •
   <a href="./docs/CONTRIBUTING.md">Contribuindo</a>
 </p>
@@ -60,7 +65,7 @@ O Triton resolve todos esses pontos separando o core do pool da política do ada
 
 ## Arquitetura
 
-O Triton é organizado em três camadas. Cada camada depende apenas da camada abaixo.
+O Triton é organizado em três camadas: o core não conhece conexões, transações ou drivers; o adapter decide como criar, validar, resetar e destruir o recurso.
 
 ```
 Samples / Testes
@@ -75,7 +80,7 @@ Samples / Testes
     Core             ← concorrência, slot state machine, fila, capacidade, métricas
 ```
 
-**O core não conhece conexões, transações ou drivers.** Ele coordena estado de slot, concorrência, capacidade, filas de espera, timeouts, lifetimes e métricas. O adapter decide como criar, validar, resetar e destruir o recurso.
+Detalhes de cada camada no [playbook](./docs/playbook_pt-br/01-visao-geral/arquitetura-em-camadas.md).
 
 ---
 
@@ -152,27 +157,7 @@ begin
 end;
 ```
 
-### 4. Acquire não-bloqueante (com backpressure)
-
-```delphi
-var
-  LLease: ITritonLease<TMeuConector>;
-begin
-  if not LPool.TryAcquire(500, LLease) then
-  begin
-    // pool esgotado: retornar 503, usar fallback, etc.
-    Exit;
-  end;
-  try
-    ExecutarOperacao(LLease.Instance);
-    LLease.Release;
-  except
-    LLease.Discard;
-    raise;
-  end;
-  LLease := nil;
-end;
-```
+Acquire não-bloqueante, com backpressure via `TryAcquire`, está na receita [Acquire não-bloqueante](./docs/playbook_pt-br/05-receitas/try-acquire.md) do playbook.
 
 ---
 
@@ -200,18 +185,9 @@ end;
 
 ---
 
-## Contrato do Adapter
+## Adapters
 
-Implemente `ITritonAdapter<T>` para fazer o pool funcionar com qualquer recurso:
-
-| Método | Responsabilidade |
-|--------|-----------------|
-| `CreateInstance` | Alocar e conectar um novo recurso |
-| `DestroyInstance` | Liberar o recurso com segurança |
-| `ValidateOnAcquire` | Health check antes da entrega (ex.: `SELECT 1`) |
-| `ResetOnRelease` | Limpar o estado antes do reuso (ex.: `ROLLBACK`) |
-| `CanRecycle` | Retornar `False` para descartar em vez de reciclar |
-| `Name` | Nome legível do adapter para diagnóstico |
+Implemente `ITritonAdapter<T>` para fazer o pool funcionar com qualquer recurso: `CreateInstance`, `DestroyInstance`, `ValidateOnAcquire`, `ResetOnRelease`, `CanRecycle` e `Name`. Contrato completo no [playbook](./docs/playbook_pt-br/02-conceitos-core/adapter-contract.md).
 
 ### Adapters Incluídos
 
@@ -225,109 +201,21 @@ Implemente `ITritonAdapter<T>` para fazer o pool funcionar com qualquer recurso:
 
 ## Métricas e Observabilidade
 
-`LPool.Snapshot` retorna um `TTritonMetricsSnapshot`:
-
-```delphi
-var S := LPool.Snapshot;
-WriteLn('Ociosos  : ', S.IdleCount);
-WriteLn('Em uso   : ', S.BorrowedCount);
-WriteLn('P95 acq  : ', S.P95AcquireMs:0:2, 'ms');
-WriteLn('Rejeitados: ', S.AcquireRejectedCount);
-WriteLn('Leaks    : ', S.LeakDetectedCount);
-```
-
-Para observabilidade orientada a eventos, configure `OnObservation`:
-
-```delphi
-LOptions.OnObservation := procedure(const AObs: TTritonObservation)
-begin
-  // encaminhe para o seu backend de log/tracing
-  Logger.Warn('[%s] %s: %s', [
-    AObs.PoolName,
-    GetEnumName(TypeInfo(TTritonObservationKind), Ord(AObs.Kind)),
-    AObs.Detail
-  ]);
-end;
-```
-
-Tipos de observação emitidos pelo core:
-
-| Tipo | Quando |
-|------|--------|
-| `poAcquireTimeout` | Acquire expirou aguardando um slot |
-| `poAcquireRejected` | Cota de `MaxPendingWaiters` atingida |
-| `poCreateFailure` | O adapter falhou ao criar uma nova instância |
-| `poValidationFailure` | `ValidateOnAcquire` retornou `False` |
-| `poResetFailure` | `ResetOnRelease` lançou exceção |
-| `poRecycleFailure` | `CanRecycle` retornou `False` ou lançou exceção |
-| `poKeepAliveFailure` | Sonda de keep-alive falhou |
-| `poLeakDetected` | Lease mantido além de `LeakDetectionThresholdMs` |
-| `poHousekeeperFailure` | Ciclo de manutenção em background lançou exceção |
-
----
-
-## Build
-
-O projeto usa Delphi 12 (RAD Studio). Sem dependências externas de runtime além da RTL do Delphi; os adapters requerem apenas o que encapsulam (FireDAC, IndyProtocols).
-
-Abra qualquer `.dproj` diretamente no IDE do Delphi, ou compile via MSBuild:
-
-```powershell
-msbuild samples\01-fake-adapter\Triton.Sample.Fake.dproj /p:Config=Release /p:Platform=Win32
-```
-
----
-
-## Testes
-
-A suite DUnitX fica em `tests/` e cobre 24 casos de teste:
-
-- Lifecycle do core (criar, adquirir, liberar, descartar, shutdown)
-- Timeout e rejeição sob concorrência
-- `MaxLifetimeMs`, `ExpirationJitterMs`, `IdleTimeoutMs`
-- `WarmUp`, `EvictIdle`, `KeepAlive`
-- Threshold de detecção de leak e callback
-- `IdleReusePolicy` (FIFO e LIFO)
-- Falha de create, falha de validação, falha de reset, falha de recycle
-- Eventos estruturados `OnObservation`
-- Worker em background do Housekeeper
-
-```powershell
-msbuild tests\Triton.Tests.dproj /p:Config=Release /p:Platform=Win32
-```
+`LPool.Snapshot` retorna contadores, picos e percentis de latência (`P95AcquireMs`, `P99AcquireMs`); `OnObservation` emite eventos estruturados (timeout, falha de create/validate/reset, leak, housekeeper) para o seu backend de log ou APM. Detalhes e exemplos no [playbook](./docs/playbook_pt-br/04-operacao-e-runtime/metricas-e-snapshot.md).
 
 ---
 
 ## Performance & Benchmarks
 
-O Triton é medido em dois níveis: um **microbenchmark de pool** que estressa só a primitiva de acquire/release, e um **soak de mundo real** que troca o Triton por outro pool sob uma carga idêntica de HTTP + banco.
-
-### Primitiva de pool (microbenchmark)
-
-Um laço apertado de `Acquire`/`Release` em N threads sobre um recurso fake (sem I/O) isola o custo do pool em si: o lock futex de 3 estados e a free-list de leases. É aqui que o design compensa: um acquire/release sem contenção é um store atômico puro, com **zero syscalls** (o lock só acorda o futex quando há de fato um waiter parado), e o hot path **não aloca nada** (leases são recicladas, não alocadas no heap a cada acquire).
-
-### Soak de mundo real (mesmo servidor, mesmo driver; só o pool muda)
-
-Para medir o pool isolado do resto da pilha, o **mesmo** servidor HTTP e o **mesmo** driver de banco (ADRConnection) foram rodados com dois pools (Triton e um pool de referência maduro) sob uma carga idêntica de CRUD + ping via [k6](https://k6.io). Só a primitiva de pool muda entre as rodadas, então qualquer diferença é do pool.
-
-Rodada de endurance: **2000 usuários virtuais, 20 minutos**, ~40:1 de contenção (pool de 50), PostgreSQL:
+Medido em dois níveis: um microbenchmark isolado da primitiva `Acquire`/`Release` (zero syscalls no caminho sem contenção, hot path sem alocação) e um soak de mundo real (mesmo servidor HTTP, mesmo driver de banco, só o pool muda) com **2000 usuários virtuais por 20 minutos**, ~40:1 de contenção, PostgreSQL:
 
 | Métrica | Pool de referência | **Triton** |
 |---|---|---|
-| Requests servidos | 1.122.415 | **1.189.696** |
 | Throughput | 912 req/s | **967 req/s** (+6%) |
-| Falhas | 3,01% | **2,77%** |
 | Latência mediana | 270 ms | **228 ms** (−16%) |
 | p95 | 2,15 s | **1,83 s** (−15%) |
-| Crashes / access violations | nenhum | nenhum |
 
-Os dois pools ficaram de pé a rodada inteira (mais de **um milhão de requests cada**) com zero crashes e zero access violations sob churn sustentado.
-
-Lendo os números com honestidade: sob carga **moderada** os dois pools praticamente empatam. A carga de CRUD é DB-bound, então o overhead do pool (microssegundos) fica mascarado pela latência da query (milissegundos). A diferença aparece sob **alta contenção**: quanto mais threads disputam um slot, mais o lock de 3 estados e o acquire sem alocação pesam, e o Triton abre vantagem em throughput, cauda de latência e taxa de falha.
-
-> **Resumo:** em baixa concorrência o Triton empata com um pool enxuto (ambos são dominados pelo recurso, não pelo pool). A vantagem dele é a **cauda sob saturação** e o **comportamento previsível sob churn sustentado**.
-
-Para reproduzir: `samples/06-benchmark-pool-latency` mede a latência de acquire/release da primitiva, e `samples/05-benchmark-sqlite` roda o pool por trás de um recurso SQLite real. O soak ponta-a-ponta troca o pool por trás de um serviço HTTP e o dirige com um gerador de carga ([k6](https://k6.io)).
+> Sob carga moderada os dois pools empatam; a vantagem do Triton aparece sob **alta contenção**, na cauda de latência e na taxa de falha. Reprodução em `samples/05-benchmark-sqlite` e `samples/06-benchmark-pool-latency`.
 
 ---
 
@@ -340,12 +228,6 @@ Para reproduzir: `samples/06-benchmark-pool-latency` mede a latência de acquire
 | [Npgsql](https://github.com/npgsql/npgsql) | Pool como infraestrutura de primeira classe, observabilidade plugável |
 | [Go sync.Pool](https://pkg.go.dev/sync) | Referência de design do hot path (sharding por core considerado, não adotado) |
 | [ASP.NET Core ObjectPool](https://learn.microsoft.com/en-us/aspnet/core/performance/objectpool) | Lifecycle explícito de `Create` / `Return` com política de reset |
-
----
-
-## Contribuindo
-
-Veja [CONTRIBUTING.md](./docs/CONTRIBUTING.md) com diretrizes sobre adapters, testes, atualização do playbook e fluxo de pull request.
 
 ---
 
@@ -378,6 +260,12 @@ A referência completa está no [Playbook](./docs/playbook_pt-br/README.md), um 
 | [**Hermes**](https://github.com/herlondf/hermes) | Mensageiro dos deuses, guia entre os reinos | Cliente Redis (chave-valor, pub/sub, mensageria) |
 | [**Hefesto**](https://github.com/herlondf/hefesto) | Forjador dos deuses, trabalha nas sombras | Jobs em background (filas, workers, retry, agendamento) |
 | [**Apollo**](https://github.com/herlondf/apollo) | Deus da luz e da verdade, traz as coisas à luz | Logging estruturado (sinks assíncronos, OTLP, Seq, Loki, Datadog) |
+
+---
+
+## Contribuindo
+
+Veja [CONTRIBUTING.md](./docs/CONTRIBUTING.md) com diretrizes sobre adapters, testes, atualização do playbook e fluxo de pull request.
 
 ---
 
