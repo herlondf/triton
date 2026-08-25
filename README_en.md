@@ -1,6 +1,6 @@
 ﻿# Triton
 
-> *Son of Poseidon, guardian of the depths — holds what must not be lost.*
+> *Son of Poseidon, guardian of the depths: holds what must not be lost.*
 
 <p align="center">
   <img src="docs/logo.png" alt="Triton" width="200">
@@ -27,12 +27,12 @@ Triton is a production-grade, generic resource pool library for Delphi. It was b
 
 Legacy Delphi pools typically:
 
-- Acquire and select items inside a **global write lock** — every thread serializes on creation
+- Acquire and select items inside a **global write lock**: every thread serializes on creation
 - Do **O(n) linear search** to find an idle item
-- Have **no real `MaxSize`** — under load, the pool just keeps growing
-- Offer **no backpressure** — threads pile up without a circuit breaker
+- Have **no real `MaxSize`**: under load, the pool just keeps growing
+- Offer **no backpressure**: threads pile up without a circuit breaker
 - Mix **infrastructure concerns with resource-specific policy**
-- Have **no native metrics** — you cannot observe what is happening
+- Have **no native metrics**: you cannot observe what is happening
 
 Triton addresses all of these by separating the pool core from adapter policy, enforcing atomic slot reservation, and providing structured observability from the ground up.
 
@@ -42,10 +42,10 @@ Triton addresses all of these by separating the pool core from adapter policy, e
 
 | Feature | Description |
 |---------|-------------|
-| **Atomic lease** | A slot is reserved before any instance is handed to the caller — no two leases can hold the same resource |
+| **Atomic lease** | A slot is reserved before any instance is handed to the caller; no two leases can hold the same resource |
 | **Backpressure** | `MaxPendingWaiters` rejects acquire attempts when the wait queue is full, returning a fast failure instead of stalling |
 | **WarmUp** | Pre-allocates a configured number of resources before the server starts accepting traffic |
-| **LIFO / FIFO** | Configurable idle reuse policy — LIFO favors recently-used ("warm") connections; FIFO gives fairness |
+| **LIFO / FIFO** | Configurable idle reuse policy: LIFO favors recently-used ("warm") connections; FIFO gives fairness |
 | **Lease semantics** | The caller holds an `ITritonLease<T>`; calling `Release` recycles, `Discard` destroys |
 | **ValidateOnAcquire** | Adapter runs a health check before delivering a resource; failed connections are replaced transparently |
 | **ResetOnRelease** | Adapter cleans resource state (e.g. rollback) before returning it to the idle queue |
@@ -53,7 +53,7 @@ Triton addresses all of these by separating the pool core from adapter policy, e
 | **Keep-alive** | Background maintenance probes idle connections periodically to keep them healthy |
 | **Housekeeper** | Internal lightweight worker calls eviction and keep-alive outside the hot path |
 | **Structured metrics** | `Snapshot()` returns a full `TTritonMetricsSnapshot` with counters, peaks, and percentiles |
-| **Pluggable observability** | `OnObservation` emits structured events on slow paths and failures — no coupling to any logging backend |
+| **Pluggable observability** | `OnObservation` emits structured events on slow paths and failures, no coupling to any logging backend |
 | **Generic core** | `TTriton<T>` works with any resource type via a typed `ITritonAdapter<T>` |
 
 ---
@@ -85,7 +85,7 @@ Samples / Tests
   <img src="docs/pool-lifecycle-animation.svg" alt="Animated walkthrough of a Triton pool's lifecycle: warm-up, normal acquire/release, load spike growth, exhaustion, and staggered idle recovery" width="960"/>
 </p>
 
-Five phases, one 36-second loop: **warm-up** creates `MinSize` instances up front; **normal flow** cycles the same instances through `Acquire`/`Release`; a **load spike** grows the pool past `MinSize` up to `MaxSize`; **exhaustion** shows what a caller actually sees when every slot is borrowed and `AcquireTimeoutMs` runs out; **recovery** is where `IdleTimeoutMs` and `IdleTimeoutJitterMs` do their job — extras close in a staggered wave instead of all at once, while the `MinSize` instances stay put the entire time (they're only ever recycled lazily by `MaxLifetimeMs`, on the next `Acquire` or `Release`, never proactively evicted by the housekeeper).
+Five phases, one 36-second loop: **warm-up** creates `MinSize` instances up front; **normal flow** cycles the same instances through `Acquire`/`Release`; a **load spike** grows the pool past `MinSize` up to `MaxSize`; **exhaustion** shows what a caller actually sees when every slot is borrowed and `AcquireTimeoutMs` runs out; **recovery** is where `IdleTimeoutMs` and `IdleTimeoutJitterMs` do their job: extras close in a staggered wave instead of all at once, while the `MinSize` instances stay put the entire time (they're only ever recycled lazily by `MaxLifetimeMs`, on the next `Acquire` or `Release`, never proactively evicted by the housekeeper).
 
 ---
 
@@ -145,7 +145,7 @@ begin
     DoWork(LLease.Instance);
     LLease.Release;   // resets state, returns resource to the idle queue
   except
-    LLease.Discard;   // destroys the slot — pool creates a fresh one next time
+    LLease.Discard;   // destroys the slot, pool creates a fresh one next time
     raise;
   end;
   LLease := nil;
@@ -160,7 +160,7 @@ var
 begin
   if not LPool.TryAcquire(500, LLease) then
   begin
-    // pool exhausted — return 503, use a fallback, etc.
+    // pool exhausted: return 503, use a fallback, etc.
     Exit;
   end;
   try
@@ -186,7 +186,7 @@ end;
 | `IdleTimeoutMs` | Cardinal | 30000 | How long a resource can sit idle before eviction (ms) |
 | `MaxLifetimeMs` | Cardinal | 0 | Maximum lifetime of any resource (ms); 0 = disabled |
 | `ExpirationJitterMs` | Cardinal | 0 | Random jitter subtracted from lifetime to prevent synchronized expiration |
-| `IdleTimeoutJitterMs` | Cardinal | High(Cardinal) (inherit `ExpirationJitterMs`) | Jitter for `IdleTimeoutMs` specifically — set it once the jitter value approaches or exceeds `IdleTimeoutMs`, otherwise the idle-eviction window collapses toward "anywhere from ~0 to IdleTimeoutMs" |
+| `IdleTimeoutJitterMs` | Cardinal | High(Cardinal) (inherit `ExpirationJitterMs`) | Jitter for `IdleTimeoutMs` specifically: set it once the jitter value approaches or exceeds `IdleTimeoutMs`, otherwise the idle-eviction window collapses toward "anywhere from ~0 to IdleTimeoutMs" |
 | `LeakDetectionThresholdMs` | Cardinal | 0 | Emit observation if a lease is held longer than this (0 = disabled) |
 | `KeepAliveIntervalMs` | Cardinal | 0 | How often to probe idle resources (0 = disabled) |
 | `HousekeeperIntervalMs` | Cardinal | 0 | How often the background worker runs maintenance (0 = disabled) |
@@ -217,9 +217,9 @@ Implement `ITritonAdapter<T>` to pool any resource:
 
 | Adapter | Resource | Unit |
 |---------|----------|------|
-| `TTritonFireDACAdapter` | `TFDConnection` — any FireDAC driver (PG, MSSQL, MySQL, Oracle…) | `Triton.Adapter.FireDAC` |
-| `TTritonNetHTTPAdapter` | `THTTPClient` — Delphi built-in HTTP client, zero extra deps | `Triton.Adapter.NetHTTP` |
-| `TTritonSMTPAdapter` | `TIdSMTP` — Indy SMTP with SSL/STARTTLS support | `Triton.Adapter.SMTP` |
+| `TTritonFireDACAdapter` | `TFDConnection`, any FireDAC driver (PG, MSSQL, MySQL, Oracle…) | `Triton.Adapter.FireDAC` |
+| `TTritonNetHTTPAdapter` | `THTTPClient`, Delphi built-in HTTP client, zero extra deps | `Triton.Adapter.NetHTTP` |
+| `TTritonSMTPAdapter` | `TIdSMTP`, Indy SMTP with SSL/STARTTLS support | `Triton.Adapter.SMTP` |
 
 ---
 
@@ -268,7 +268,7 @@ Observation kinds emitted by the core:
 
 ## Building
 
-The project uses Delphi 12 (RAD Studio). No external runtime dependencies beyond the Delphi RTL — adapters require only what they wrap (FireDAC, IndyProtocols).
+The project uses Delphi 12 (RAD Studio). No external runtime dependencies beyond the Delphi RTL; adapters require only what they wrap (FireDAC, IndyProtocols).
 
 Open any `.dproj` directly in the Delphi IDE, or build via MSBuild:
 
@@ -304,13 +304,13 @@ Triton is measured at two levels: an isolated **pool microbenchmark** that stres
 
 ### Pool primitive (microbenchmark)
 
-A tight `Acquire`/`Release` loop across N worker threads over a fake (no-I/O) resource isolates the cost of the pool itself — the 3-state futex lock and the lease free-list. This is where the design pays off: an uncontended acquire/release is a pure atomic store with **zero syscalls** (the lock only wakes a futex when a waiter is actually parked), and the hot path allocates **nothing** (leases are recycled, not heap-allocated per acquire).
+A tight `Acquire`/`Release` loop across N worker threads over a fake (no-I/O) resource isolates the cost of the pool itself: the 3-state futex lock and the lease free-list. This is where the design pays off: an uncontended acquire/release is a pure atomic store with **zero syscalls** (the lock only wakes a futex when a waiter is actually parked), and the hot path allocates **nothing** (leases are recycled, not heap-allocated per acquire).
 
-### Real-world soak (same server, same driver — only the pool differs)
+### Real-world soak (same server, same driver; only the pool differs)
 
-To measure the pool in isolation from the rest of the stack, the **same** HTTP server and the **same** database driver (ADRConnection) were run with two pools — Triton and a mature reference pool — under an identical CRUD + ping workload driven by [k6](https://k6.io). Only the pooling primitive changes between runs, so any delta is the pool.
+To measure the pool in isolation from the rest of the stack, the **same** HTTP server and the **same** database driver (ADRConnection) were run with two pools (Triton and a mature reference pool) under an identical CRUD + ping workload driven by [k6](https://k6.io). Only the pooling primitive changes between runs, so any delta is the pool.
 
-Endurance run — **2000 virtual users, 20 minutes**, ~40:1 pool contention (pool size 50), PostgreSQL:
+Endurance run: **2000 virtual users, 20 minutes**, ~40:1 pool contention (pool size 50), PostgreSQL:
 
 | Metric | Reference pool | **Triton** |
 |---|---|---|
@@ -321,9 +321,9 @@ Endurance run — **2000 virtual users, 20 minutes**, ~40:1 pool contention (poo
 | p95 latency | 2.15 s | **1.83 s** (−15%) |
 | Crashes / access violations | none | none |
 
-Both pools stayed up for the entire run — over a **million requests each** — with zero crashes and zero access violations under sustained churn.
+Both pools stayed up for the entire run (over a **million requests each**) with zero crashes and zero access violations under sustained churn.
 
-Reading the numbers honestly: under **moderate** load the two pools are effectively tied. The CRUD workload is database-bound, so the pool overhead (microseconds) is masked by query latency (milliseconds). The gap opens under **high contention** — the more threads compete for a slot, the more the 3-state lock and the allocation-free acquire matter, and Triton pulls ahead on throughput, tail latency and failure rate.
+Reading the numbers honestly: under **moderate** load the two pools are effectively tied. The CRUD workload is database-bound, so the pool overhead (microseconds) is masked by query latency (milliseconds). The gap opens under **high contention**: the more threads compete for a slot, the more the 3-state lock and the allocation-free acquire matter, and Triton pulls ahead on throughput, tail latency and failure rate.
 
 > **Takeaway:** at low concurrency Triton is a wash against a lean pool (both are dominated by the resource, not the pool). Its advantage is the **tail under saturation** and **predictable behavior under sustained churn**.
 
@@ -351,7 +351,7 @@ See [CONTRIBUTING.md](./docs/CONTRIBUTING.md) for guidelines on adapters, tests,
 
 ## Documentation
 
-The full reference lives in the [Playbook](./docs/playbook/README.md) — a modular guide covering concepts, adapters, operations and recipes.
+The full reference lives in the [Playbook](./docs/playbook/README.md), a modular guide covering concepts, adapters, operations and recipes.
 
 | Section | Contents |
 |---------|----------|
@@ -365,19 +365,19 @@ The full reference lives in the [Playbook](./docs/playbook/README.md) — a modu
 
 ## The Olympian Family
 
-> *Poseidon commands the seas — raw power, the async engine beneath the waves.*
-> *Triton, his son, guards the depths — holds the connections that must not be lost.*
-> *Hermes runs between all realms — carries messages, faster than any wave.*
-> *Hefesto forges in the depths — invisible, tireless, turning raw material into finished work.*
-> *Apollo is the god of light and truth — brings everything to light.*
+> *Poseidon commands the seas: raw power, the async engine beneath the waves.*
+> *Triton, his son, guards the depths: holds the connections that must not be lost.*
+> *Hermes runs between all realms: carries messages, faster than any wave.*
+> *Hefesto forges in the depths: invisible, tireless, turning raw material into finished work.*
+> *Apollo is the god of light and truth: brings everything to light.*
 
 | Project | Myth | Role |
 |---------|------|------|
-| [**Poseidon**](https://github.com/herlondf/poseidon) | God of the seas | Async-native HTTP framework + I/O engine — IOCP/RIO, io_uring/epoll |
-| **Triton** (this) | Son of Poseidon, guardian of the depths | Generic resource pool — connections, clients, SMTP |
-| [**Hermes**](https://github.com/herlondf/hermes) | Messenger of the gods, guide between realms | Redis client — key-value, pub/sub, messaging |
-| [**Hefesto**](https://github.com/herlondf/hefesto) | Forgemaster of the gods, works unseen | Background jobs — queues, workers, retry, scheduling |
-| [**Apollo**](https://github.com/herlondf/apollo) | God of light and truth, brings things to light | Structured logging — async sinks, OTLP, Seq, Loki, Datadog |
+| [**Poseidon**](https://github.com/herlondf/poseidon) | God of the seas | Async-native HTTP framework + I/O engine (IOCP/RIO, io_uring/epoll) |
+| **Triton** (this) | Son of Poseidon, guardian of the depths | Generic resource pool (connections, clients, SMTP) |
+| [**Hermes**](https://github.com/herlondf/hermes) | Messenger of the gods, guide between realms | Redis client (key-value, pub/sub, messaging) |
+| [**Hefesto**](https://github.com/herlondf/hefesto) | Forgemaster of the gods, works unseen | Background jobs (queues, workers, retry, scheduling) |
+| [**Apollo**](https://github.com/herlondf/apollo) | God of light and truth, brings things to light | Structured logging (async sinks, OTLP, Seq, Loki, Datadog) |
 
 ---
 
