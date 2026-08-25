@@ -173,7 +173,8 @@ end;
 | `AcquireTimeoutMs` | Cardinal | 5000 | Tempo máximo de espera por um recurso disponível (ms) |
 | `IdleTimeoutMs` | Cardinal | 30000 | Tempo máximo que um recurso pode ficar ocioso antes de ser evictado (ms) |
 | `MaxLifetimeMs` | Cardinal | 0 | Tempo de vida máximo de qualquer recurso (ms); 0 = desativado |
-| `ExpirationJitterMs` | Cardinal | 0 | Jitter aleatório adicionado ao lifetime para evitar expiração sincronizada |
+| `ExpirationJitterMs` | Cardinal | 0 | Jitter aleatório subtraído do lifetime para evitar expiração sincronizada |
+| `IdleTimeoutJitterMs` | Cardinal | High(Cardinal) (herda `ExpirationJitterMs`) | Jitter específico do `IdleTimeoutMs` — configure quando o valor do jitter se aproximar ou ultrapassar o `IdleTimeoutMs`, senão a janela de evicção por ociosidade colapsa pra "em qualquer ponto entre ~0 e IdleTimeoutMs" |
 | `LeakDetectionThresholdMs` | Cardinal | 0 | Emite observação se um lease ficar aberto além deste tempo (0 = desativado) |
 | `KeepAliveIntervalMs` | Cardinal | 0 | Com que frequência sondar recursos ociosos (0 = desativado) |
 | `HousekeeperIntervalMs` | Cardinal | 0 | Com que frequência o worker em background executa manutenção (0 = desativado) |

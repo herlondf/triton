@@ -21,6 +21,23 @@ pool=firedac[127.0.0.1:5432/mydb] | heldMs=15243 | thresholdMs=10000
 Only emits the observation — **does not force release**. The lease remains valid.
 The decision to force a timeout belongs to the application.
 
+## The one case this does NOT cover — and how the pool guards it anyway
+
+`poLeakDetected` (and `OnLeakDetected`) only fire from `Release`/`Discard` — they
+report a lease that was held too long and *then* let go. A caller that never
+calls either (an exception that skips a `try/finally`, an interface variable
+simply going out of scope) drops the last reference silently, with no
+`Release`/`Discard` call to hang the observation off of.
+
+The pool still reclaims the slot in that case — `TTritonLease<T>._Release`
+detects a still-attached slot when the last reference disappears and treats
+it as an implicit `Discard`, so the underlying resource is destroyed and
+`poLeakDetected`/`OnLeakDetected` still fire (when `LeakDetectionThresholdMs`
+is set) instead of the pool silently losing one unit of capacity forever.
+This is a safety net, not a substitute for calling `Release`/`Discard`
+yourself — you still won't get a stack trace pointing at the offending
+`Acquire`, only the fact that one happened.
+
 ## Common causes
 
 | Cause | How to identify |
@@ -35,14 +52,16 @@ The decision to force a timeout belongs to the application.
 A second dedicated callback fires for every detected leak — separate from `OnObservation`:
 
 ```pascal
-LOptions.OnLeakDetected := procedure(const AObs: TTritonObservation)
+LOptions.OnLeakDetected := procedure(const AMessage: string)
 begin
-  APM.Incident('pool.leak', AObs.Detail);
+  APM.Incident('pool.leak', AMessage);
 end;
 ```
 
-Both callbacks receive the same `TTritonObservation`. Wire `OnLeakDetected` when
-you want a focused alert without filtering the full observation stream.
+`OnObservation` receives the full structured `TTritonObservation` (kind, pool
+name, detail) for every event kind; `OnLeakDetected` receives just the
+formatted message string, and only for `poLeakDetected`. Wire `OnLeakDetected`
+when you want a focused alert without filtering the full observation stream.
 
 ## Best practices
 

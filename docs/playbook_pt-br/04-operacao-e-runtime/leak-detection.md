@@ -21,6 +21,25 @@ pool=firedac[127.0.0.1:5432/mydb] | heldMs=15243 | thresholdMs=10000
 Apenas emite a observação — **não força liberação**. O lease continua válido.
 A decisão de forçar timeout ou não pertence à aplicação.
 
+## O único caso que isso NÃO cobre — e como o pool se protege mesmo assim
+
+`poLeakDetected` (e `OnLeakDetected`) só disparam a partir de `Release`/`Discard`
+— eles reportam um lease que ficou preso tempo demais e *depois* foi liberado.
+Um caller que nunca chama nenhum dos dois (uma exceção que pula um
+`try/finally`, uma variável de interface que simplesmente sai de escopo) larga
+a última referência silenciosamente, sem nenhum `Release`/`Discard` pra pendurar
+a observação.
+
+Mesmo nesse caso o pool recupera o slot — `TTritonLease<T>._Release` detecta
+um slot ainda anexado quando a última referência desaparece e trata isso como
+um `Discard` implícito, então o recurso subjacente é destruído e
+`poLeakDetected`/`OnLeakDetected` disparam mesmo assim (quando
+`LeakDetectionThresholdMs` está configurado), em vez do pool perder
+silenciosamente uma unidade de capacidade para sempre. Isso é uma rede de
+segurança, não um substituto para chamar `Release`/`Discard` você mesmo — você
+ainda não recebe um stack trace apontando pro `Acquire` culpado, só o fato de
+que algo assim aconteceu.
+
 ## Causas comuns
 
 | Causa | Como identificar |
@@ -35,14 +54,16 @@ A decisão de forçar timeout ou não pertence à aplicação.
 Um segundo callback dedicado dispara a cada leak detectado — separado de `OnObservation`:
 
 ```pascal
-LOptions.OnLeakDetected := procedure(const AObs: TTritonObservation)
+LOptions.OnLeakDetected := procedure(const AMessage: string)
 begin
-  APM.Incident('pool.leak', AObs.Detail);
+  APM.Incident('pool.leak', AMessage);
 end;
 ```
 
-Ambos os callbacks recebem o mesmo `TTritonObservation`. Use `OnLeakDetected` quando
-quiser um alerta focado sem filtrar todo o stream de observações.
+`OnObservation` recebe o `TTritonObservation` estruturado completo (kind, nome
+do pool, detail) para todo tipo de evento; `OnLeakDetected` recebe só a string
+da mensagem formatada, e apenas para `poLeakDetected`. Use `OnLeakDetected`
+quando quiser um alerta focado sem filtrar todo o stream de observações.
 
 ## Boas práticas
 

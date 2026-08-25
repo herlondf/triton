@@ -173,7 +173,8 @@ end;
 | `AcquireTimeoutMs` | Cardinal | 5000 | How long to wait for an available resource (ms) |
 | `IdleTimeoutMs` | Cardinal | 30000 | How long a resource can sit idle before eviction (ms) |
 | `MaxLifetimeMs` | Cardinal | 0 | Maximum lifetime of any resource (ms); 0 = disabled |
-| `ExpirationJitterMs` | Cardinal | 0 | Random jitter added to lifetime to prevent synchronized expiration |
+| `ExpirationJitterMs` | Cardinal | 0 | Random jitter subtracted from lifetime to prevent synchronized expiration |
+| `IdleTimeoutJitterMs` | Cardinal | High(Cardinal) (inherit `ExpirationJitterMs`) | Jitter for `IdleTimeoutMs` specifically — set it once the jitter value approaches or exceeds `IdleTimeoutMs`, otherwise the idle-eviction window collapses toward "anywhere from ~0 to IdleTimeoutMs" |
 | `LeakDetectionThresholdMs` | Cardinal | 0 | Emit observation if a lease is held longer than this (0 = disabled) |
 | `KeepAliveIntervalMs` | Cardinal | 0 | How often to probe idle resources (0 = disabled) |
 | `HousekeeperIntervalMs` | Cardinal | 0 | How often the background worker runs maintenance (0 = disabled) |

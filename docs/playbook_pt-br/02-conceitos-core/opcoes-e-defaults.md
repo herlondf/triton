@@ -18,6 +18,7 @@ LOptions.MaxSize  := 10;
 | `IdleTimeoutMs` | Integer | 60000 | Evictar slots idle há mais de N ms |
 | `MaxLifetimeMs` | Integer | 1800000 | Reciclar slots mais velhos que N ms |
 | `ExpirationJitterMs` | Integer | 10000 | Dispersão aleatória do MaxLifetime (evita thundering herd) |
+| `IdleTimeoutJitterMs` | Cardinal | herda `ExpirationJitterMs` | Jitter específico do `IdleTimeoutMs`. Configure explicitamente quando o jitter se aproximar ou ultrapassar o `IdleTimeoutMs` — do contrário a janela de evicção por ociosidade colapsa pra "em qualquer ponto entre ~0 e IdleTimeoutMs" em vez de uma dispersão pequena perto do limite |
 | `MaxPendingWaiters` | Integer | 50 | Circuit breaker: rejeitar Acquire quando N threads já esperam |
 | `ValidateOnAcquire` | Boolean | True | Chamar `ValidateOnAcquire` antes de entregar o slot |
 | `ResetOnRelease` | Boolean | True | Chamar `ResetOnRelease` + `CanRecycle` ao devolver |
