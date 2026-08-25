@@ -31,7 +31,7 @@ O Triton busca ser uma biblioteca Delphi de pool de recursos genérico com foco 
 
 Sempre que possível, valide:
 
-- build da suite de testes (`tests/Triton.Tests.dproj`)
+- build da suite de testes (`tests/Triton.Tests.dpr` — não tem `.dproj`, compile com `dcc32` apontando `-U` pra `src/core`, `src/adapter`, `src/adapters/*` e a source do DUnitX)
 - build de todos os samples (`samples/0N-*/`)
 - smoke real quando a mudança tocar lease semantics, housekeeper, backpressure ou leak detection
 
