@@ -1,170 +1,170 @@
 ﻿# Triton
 
-> *Son of Poseidon, guardian of the depths — holds what must not be lost.*
+> *Filho de Poseidon, guardião das profundezas — retém o que não pode se perder.*
 
 <p align="center">
   <img src="docs/logo.png" alt="Triton" width="200">
 </p>
 
 <p align="center">
-  <strong>High-performance generic resource pool for Delphi</strong><br>
-  Lease semantics, backpressure, LIFO/FIFO, structured metrics and pluggable adapters.
+  <strong>Pool de recursos genérico e de alto desempenho para Delphi</strong><br>
+  Semântica de lease, backpressure, LIFO/FIFO, métricas estruturadas e adapters plugáveis.
 </p>
 
 <p align="center">
   <a href="./LICENSE">MIT</a> •
-  <a href="./docs/playbook/README.md">Playbook</a> •
-  <a href="./docs/CONTRIBUTING.md">Contributing</a>
+  <a href="./docs/playbook_pt-br/README.md">Playbook</a> •
+  <a href="./docs/CONTRIBUTING.md">Contribuindo</a>
 </p>
 
 ---
 
-Triton is a production-grade, generic resource pool library for Delphi. It was built to replace legacy pool implementations that suffer from global write locks on the hot path, unbounded growth, and no native observability. Inspired by [HikariCP](https://github.com/brettwooldridge/HikariCP), [Apache Commons Pool 2](https://commons.apache.org/proper/commons-pool/), and [Npgsql](https://github.com/npgsql/npgsql), Triton takes the same ideas seriously in Delphi.
+Triton é uma biblioteca Delphi para pooling de recursos orientada à produção. Foi criada para substituir implementações legadas que sofrem de locks globais de escrita no caminho quente, crescimento ilimitado e ausência de observabilidade nativa. Inspirado em [HikariCP](https://github.com/brettwooldridge/HikariCP), [Apache Commons Pool 2](https://commons.apache.org/proper/commons-pool/) e [Npgsql](https://github.com/npgsql/npgsql), Triton leva essas mesmas ideias a sério no Delphi.
 
 ---
 
-## Why Triton?
+## Por que o Triton?
 
-Legacy Delphi pools typically:
+Pools Delphi legados tipicamente:
 
-- Acquire and select items inside a **global write lock** — every thread serializes on creation
-- Do **O(n) linear search** to find an idle item
-- Have **no real `MaxSize`** — under load, the pool just keeps growing
-- Offer **no backpressure** — threads pile up without a circuit breaker
-- Mix **infrastructure concerns with resource-specific policy**
-- Have **no native metrics** — you cannot observe what is happening
+- Adquirem e selecionam itens dentro de um **lock global de escrita** — todas as threads serializam na criação
+- Fazem **busca linear O(n)** para encontrar um item ocioso
+- Não têm **`MaxSize` real** — sob carga, o pool simplesmente cresce sem parar
+- Não oferecem **backpressure** — threads se acumulam sem disjuntor
+- Misturam **infraestrutura de pool com política específica do recurso**
+- Não têm **métricas nativas** — não é possível observar o que está acontecendo
 
-Triton addresses all of these by separating the pool core from adapter policy, enforcing atomic slot reservation, and providing structured observability from the ground up.
-
----
-
-## Key Features
-
-| Feature | Description |
-|---------|-------------|
-| **Atomic lease** | A slot is reserved before any instance is handed to the caller — no two leases can hold the same resource |
-| **Backpressure** | `MaxPendingWaiters` rejects acquire attempts when the wait queue is full, returning a fast failure instead of stalling |
-| **WarmUp** | Pre-allocates a configured number of resources before the server starts accepting traffic |
-| **LIFO / FIFO** | Configurable idle reuse policy — LIFO favors recently-used ("warm") connections; FIFO gives fairness |
-| **Lease semantics** | The caller holds an `ITritonLease<T>`; calling `Release` recycles, `Discard` destroys |
-| **ValidateOnAcquire** | Adapter runs a health check before delivering a resource; failed connections are replaced transparently |
-| **ResetOnRelease** | Adapter cleans resource state (e.g. rollback) before returning it to the idle queue |
-| **Leak detection** | Leases held longer than `LeakDetectionThresholdMs` emit a structured observation and increment a counter |
-| **Keep-alive** | Background maintenance probes idle connections periodically to keep them healthy |
-| **Housekeeper** | Internal lightweight worker calls eviction and keep-alive outside the hot path |
-| **Structured metrics** | `Snapshot()` returns a full `TTritonMetricsSnapshot` with counters, peaks, and percentiles |
-| **Pluggable observability** | `OnObservation` emits structured events on slow paths and failures — no coupling to any logging backend |
-| **Generic core** | `TTriton<T>` works with any resource type via a typed `ITritonAdapter<T>` |
+O Triton resolve todos esses pontos separando o core do pool da política do adapter, garantindo reserva atômica do slot e oferecendo observabilidade estruturada desde o início.
 
 ---
 
-## Architecture
+## Funcionalidades Principais
 
-Triton is organized in three layers. Each layer depends only on the one below it.
+| Funcionalidade | Descrição |
+|----------------|-----------|
+| **Lease atômico** | Um slot é reservado antes de qualquer instância ser entregue ao chamador — dois leases nunca compartilham o mesmo recurso |
+| **Backpressure** | `MaxPendingWaiters` rejeita tentativas de acquire quando a fila de espera está cheia, devolvendo uma falha rápida em vez de travar |
+| **WarmUp** | Pré-aloca um número configurado de recursos antes do servidor começar a aceitar tráfego |
+| **LIFO / FIFO** | Política de reutilização de idle configurável — LIFO favorece conexões usadas mais recentemente ("quentes"); FIFO garante equidade |
+| **Semântica de lease** | O chamador recebe um `ITritonLease<T>`; chamar `Release` recicla, `Discard` destrói |
+| **ValidateOnAcquire** | O adapter executa um health check antes de entregar o recurso; conexões falhas são substituídas de forma transparente |
+| **ResetOnRelease** | O adapter limpa o estado do recurso (ex.: rollback) antes de devolvê-lo à fila ociosa |
+| **Detecção de leak** | Leases mantidos por mais tempo que `LeakDetectionThresholdMs` emitem uma observação estruturada e incrementam um contador |
+| **Keep-alive** | Manutenção em background sonda conexões ociosas periodicamente para mantê-las saudáveis |
+| **Housekeeper** | Worker interno leve executa evicção e keep-alive fora do caminho quente |
+| **Métricas estruturadas** | `Snapshot()` retorna um `TTritonMetricsSnapshot` completo com contadores, picos e percentis |
+| **Observabilidade plugável** | `OnObservation` emite eventos estruturados em caminhos lentos e de falha — sem acoplamento a nenhum backend de log |
+| **Core genérico** | `TTriton<T>` funciona com qualquer tipo de recurso via `ITritonAdapter<T>` tipado |
+
+---
+
+## Arquitetura
+
+O Triton é organizado em três camadas. Cada camada depende apenas da camada abaixo.
 
 ```
-Samples / Tests
+Samples / Testes
        │
        ▼
-   Adapters          ← resource-specific policies (FireDAC, THTTPClient, TIdSMTP, custom…)
+   Adapters          ← políticas por tipo de recurso (FireDAC, THTTPClient, TIdSMTP, custom…)
        │
        ▼
- Adapter base        ← ITritonAdapter<T> lifecycle hooks contract
+ Base do adapter     ← contrato ITritonAdapter<T> de hooks de lifecycle
        │
        ▼
-    Core             ← concurrency, slot state machine, queue, capacity, metrics
+    Core             ← concorrência, slot state machine, fila, capacidade, métricas
 ```
 
-**The core does not know about connections, transactions, or drivers.** It coordinates slot state, concurrency, capacity, wait queues, timeouts, lifetimes, and metrics. The adapter decides how to create, validate, reset, and destroy the resource.
+**O core não conhece conexões, transações ou drivers.** Ele coordena estado de slot, concorrência, capacidade, filas de espera, timeouts, lifetimes e métricas. O adapter decide como criar, validar, resetar e destruir o recurso.
 
 ---
 
-## Pool Lifecycle in Motion
+## O Ciclo de Vida do Pool em Ação
 
 <p align="center">
-  <img src="docs/pool-lifecycle-animation.svg" alt="Animated walkthrough of a Triton pool's lifecycle: warm-up, normal acquire/release, load spike growth, exhaustion, and staggered idle recovery" width="960"/>
+  <img src="docs/pool-lifecycle-animation_pt-br.svg" alt="Animação do ciclo de vida de um pool Triton: warm-up, acquire/release normal, crescimento sob pico de carga, esgotamento e recuperação escalonada por ociosidade" width="960"/>
 </p>
 
-Five phases, one 36-second loop: **warm-up** creates `MinSize` instances up front; **normal flow** cycles the same instances through `Acquire`/`Release`; a **load spike** grows the pool past `MinSize` up to `MaxSize`; **exhaustion** shows what a caller actually sees when every slot is borrowed and `AcquireTimeoutMs` runs out; **recovery** is where `IdleTimeoutMs` and `IdleTimeoutJitterMs` do their job — extras close in a staggered wave instead of all at once, while the `MinSize` instances stay put the entire time (they're only ever recycled lazily by `MaxLifetimeMs`, on the next `Acquire` or `Release`, never proactively evicted by the housekeeper).
+Cinco fases, um loop de 36 segundos: o **warm-up** cria as `MinSize` instâncias de uma vez; o **fluxo normal** faz as mesmas instâncias girarem entre `Acquire`/`Release`; um **pico de carga** cresce o pool além do `MinSize` até o `MaxSize`; o **esgotamento** mostra o que o caller realmente vê quando todo slot está emprestado e o `AcquireTimeoutMs` se esgota; a **recuperação** é onde `IdleTimeoutMs` e `IdleTimeoutJitterMs` entram em ação — as extras fecham em onda escalonada em vez de todas de uma vez, enquanto as instâncias de `MinSize` ficam paradas o tempo todo (só são recicladas de forma preguiçosa pelo `MaxLifetimeMs`, no próximo `Acquire` ou `Release`, nunca evictadas proativamente pelo housekeeper).
 
 ---
 
-## Quick Start
+## Início Rápido
 
-### 1. Define an adapter for your resource
+### 1. Defina um adapter para o seu recurso
 
 ```delphi
 uses Triton.Core, Triton.Adapter.Interfaces;
 
 type
-  TMyAdapter = class(TInterfacedObject, ITritonAdapter<TMyConnection>)
+  TMeuAdapter = class(TInterfacedObject, ITritonAdapter<TMeuConector>)
   public
-    function  CreateInstance: TMyConnection;
-    procedure DestroyInstance(AInstance: TMyConnection);
-    function  ValidateOnAcquire(AInstance: TMyConnection): Boolean;
-    function  ResetOnRelease(AInstance: TMyConnection): Boolean;
-    function  CanRecycle(AInstance: TMyConnection): Boolean;
+    function  CreateInstance: TMeuConector;
+    procedure DestroyInstance(AInstance: TMeuConector);
+    function  ValidateOnAcquire(AInstance: TMeuConector): Boolean;
+    function  ResetOnRelease(AInstance: TMeuConector): Boolean;
+    function  CanRecycle(AInstance: TMeuConector): Boolean;
     function  Name: string;
   end;
 ```
 
-### 2. Create and warm up the pool
+### 2. Crie e aqueça o pool
 
 ```delphi
 uses Triton.Core, Triton.Core.Options;
 
 var
   LOptions: TTritonOptions;
-  LPool: ITriton<TMyConnection>;
+  LPool: ITriton<TMeuConector>;
 begin
   LOptions := DefaultTritonOptions;
-  LOptions.MinSize              := 5;
-  LOptions.MaxSize              := 20;
-  LOptions.AcquireTimeoutMs     := 3000;
-  LOptions.IdleTimeoutMs        := 60000;
-  LOptions.MaxLifetimeMs        := 1800000;
-  LOptions.MaxPendingWaiters    := 50;
-  LOptions.ValidateOnAcquire    := True;
-  LOptions.ResetOnRelease       := True;
-  LOptions.IdleReusePolicy      := irpLIFO;
+  LOptions.MinSize               := 5;
+  LOptions.MaxSize               := 20;
+  LOptions.AcquireTimeoutMs      := 3000;
+  LOptions.IdleTimeoutMs         := 60000;
+  LOptions.MaxLifetimeMs         := 1800000;
+  LOptions.MaxPendingWaiters     := 50;
+  LOptions.ValidateOnAcquire     := True;
+  LOptions.ResetOnRelease        := True;
+  LOptions.IdleReusePolicy       := irpLIFO;
   LOptions.HousekeeperIntervalMs := 30000;
 
-  LPool := TTriton<TMyConnection>.New(TMyAdapter.Create, LOptions);
+  LPool := TTriton<TMeuConector>.New(TMeuAdapter.Create, LOptions);
   LPool.WarmUp(LOptions.MinSize);
 end;
 ```
 
-### 3. Acquire and release
+### 3. Adquira e libere
 
 ```delphi
 var
-  LLease: ITritonLease<TMyConnection>;
+  LLease: ITritonLease<TMeuConector>;
 begin
   LLease := LPool.Acquire;
   try
-    DoWork(LLease.Instance);
-    LLease.Release;   // resets state, returns resource to the idle queue
+    ExecutarOperacao(LLease.Instance);
+    LLease.Release;   // reseta estado e devolve à fila ociosa
   except
-    LLease.Discard;   // destroys the slot — pool creates a fresh one next time
+    LLease.Discard;   // destrói o slot — pool cria um novo na próxima vez
     raise;
   end;
   LLease := nil;
 end;
 ```
 
-### 4. Non-blocking acquire (with backpressure)
+### 4. Acquire não-bloqueante (com backpressure)
 
 ```delphi
 var
-  LLease: ITritonLease<TMyConnection>;
+  LLease: ITritonLease<TMeuConector>;
 begin
   if not LPool.TryAcquire(500, LLease) then
   begin
-    // pool exhausted — return 503, use a fallback, etc.
+    // pool esgotado — retornar 503, usar fallback, etc.
     Exit;
   end;
   try
-    DoWork(LLease.Instance);
+    ExecutarOperacao(LLease.Instance);
     LLease.Release;
   except
     LLease.Discard;
@@ -176,72 +176,72 @@ end;
 
 ---
 
-## Configuration Reference
+## Referência de Configuração
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `MinSize` | Integer | 0 | Minimum number of idle resources to maintain |
-| `MaxSize` | Integer | 32 | Maximum total resources the pool will create |
-| `AcquireTimeoutMs` | Cardinal | 5000 | How long to wait for an available resource (ms) |
-| `IdleTimeoutMs` | Cardinal | 30000 | How long a resource can sit idle before eviction (ms) |
-| `MaxLifetimeMs` | Cardinal | 0 | Maximum lifetime of any resource (ms); 0 = disabled |
-| `ExpirationJitterMs` | Cardinal | 0 | Random jitter subtracted from lifetime to prevent synchronized expiration |
-| `IdleTimeoutJitterMs` | Cardinal | High(Cardinal) (inherit `ExpirationJitterMs`) | Jitter for `IdleTimeoutMs` specifically — set it once the jitter value approaches or exceeds `IdleTimeoutMs`, otherwise the idle-eviction window collapses toward "anywhere from ~0 to IdleTimeoutMs" |
-| `LeakDetectionThresholdMs` | Cardinal | 0 | Emit observation if a lease is held longer than this (0 = disabled) |
-| `KeepAliveIntervalMs` | Cardinal | 0 | How often to probe idle resources (0 = disabled) |
-| `HousekeeperIntervalMs` | Cardinal | 0 | How often the background worker runs maintenance (0 = disabled) |
-| `IdleReusePolicy` | Enum | `irpLIFO` | `irpLIFO` (most recently used first) or `irpFIFO` |
-| `MaxPendingWaiters` | Integer | 0 | Max threads waiting for a resource; 0 = unlimited |
-| `ValidateOnAcquire` | Boolean | True | Run `adapter.ValidateOnAcquire` before delivering a resource |
-| `ResetOnRelease` | Boolean | True | Run `adapter.ResetOnRelease` before returning a resource to idle |
-| `MetricsEnabled` | Boolean | True | Collect detailed acquire latency percentiles and peaks |
-| `OnLeakDetected` | Callback | nil | Called when a suspected lease leak is detected |
-| `OnObservation` | Callback | nil | Receives structured `TTritonObservation` events |
-
----
-
-## Adapter Contract
-
-Implement `ITritonAdapter<T>` to pool any resource:
-
-| Method | Responsibility |
-|--------|---------------|
-| `CreateInstance` | Allocate and connect a new resource |
-| `DestroyInstance` | Safely free the resource |
-| `ValidateOnAcquire` | Health check before delivery (e.g. `SELECT 1`) |
-| `ResetOnRelease` | Clean resource state before reuse (e.g. `ROLLBACK`) |
-| `CanRecycle` | Return `False` to discard instead of recycling |
-| `Name` | Human-readable adapter name for diagnostics |
-
-### Included Adapters
-
-| Adapter | Resource | Unit |
-|---------|----------|------|
-| `TTritonFireDACAdapter` | `TFDConnection` — any FireDAC driver (PG, MSSQL, MySQL, Oracle…) | `Triton.Adapter.FireDAC` |
-| `TTritonNetHTTPAdapter` | `THTTPClient` — Delphi built-in HTTP client, zero extra deps | `Triton.Adapter.NetHTTP` |
-| `TTritonSMTPAdapter` | `TIdSMTP` — Indy SMTP with SSL/STARTTLS support | `Triton.Adapter.SMTP` |
+| Opção | Tipo | Padrão | Descrição |
+|-------|------|--------|-----------|
+| `MinSize` | Integer | 0 | Mínimo de recursos ociosos mantidos |
+| `MaxSize` | Integer | 32 | Máximo de recursos que o pool pode criar |
+| `AcquireTimeoutMs` | Cardinal | 5000 | Tempo máximo de espera por um recurso disponível (ms) |
+| `IdleTimeoutMs` | Cardinal | 30000 | Tempo máximo que um recurso pode ficar ocioso antes de ser evictado (ms) |
+| `MaxLifetimeMs` | Cardinal | 0 | Tempo de vida máximo de qualquer recurso (ms); 0 = desativado |
+| `ExpirationJitterMs` | Cardinal | 0 | Jitter aleatório subtraído do lifetime para evitar expiração sincronizada |
+| `IdleTimeoutJitterMs` | Cardinal | High(Cardinal) (herda `ExpirationJitterMs`) | Jitter específico do `IdleTimeoutMs` — configure quando o valor do jitter se aproximar ou ultrapassar o `IdleTimeoutMs`, senão a janela de evicção por ociosidade colapsa pra "em qualquer ponto entre ~0 e IdleTimeoutMs" |
+| `LeakDetectionThresholdMs` | Cardinal | 0 | Emite observação se um lease ficar aberto além deste tempo (0 = desativado) |
+| `KeepAliveIntervalMs` | Cardinal | 0 | Com que frequência sondar recursos ociosos (0 = desativado) |
+| `HousekeeperIntervalMs` | Cardinal | 0 | Com que frequência o worker em background executa manutenção (0 = desativado) |
+| `IdleReusePolicy` | Enum | `irpLIFO` | `irpLIFO` (mais recente primeiro) ou `irpFIFO` |
+| `MaxPendingWaiters` | Integer | 0 | Máximo de threads aguardando um recurso; 0 = ilimitado |
+| `ValidateOnAcquire` | Boolean | True | Executa `adapter.ValidateOnAcquire` antes de entregar o recurso |
+| `ResetOnRelease` | Boolean | True | Executa `adapter.ResetOnRelease` antes de devolver o recurso ao idle |
+| `MetricsEnabled` | Boolean | True | Coleta percentis de latência de acquire e picos detalhados |
+| `OnLeakDetected` | Callback | nil | Chamado quando um possível leak de lease é detectado |
+| `OnObservation` | Callback | nil | Recebe eventos estruturados `TTritonObservation` |
 
 ---
 
-## Metrics and Observability
+## Contrato do Adapter
 
-`LPool.Snapshot` returns a `TTritonMetricsSnapshot`:
+Implemente `ITritonAdapter<T>` para fazer o pool funcionar com qualquer recurso:
+
+| Método | Responsabilidade |
+|--------|-----------------|
+| `CreateInstance` | Alocar e conectar um novo recurso |
+| `DestroyInstance` | Liberar o recurso com segurança |
+| `ValidateOnAcquire` | Health check antes da entrega (ex.: `SELECT 1`) |
+| `ResetOnRelease` | Limpar o estado antes do reuso (ex.: `ROLLBACK`) |
+| `CanRecycle` | Retornar `False` para descartar em vez de reciclar |
+| `Name` | Nome legível do adapter para diagnóstico |
+
+### Adapters Incluídos
+
+| Adapter | Recurso | Unit |
+|---------|---------|------|
+| `TTritonFireDACAdapter` | `TFDConnection` — qualquer driver FireDAC (PG, MSSQL, MySQL, Oracle…) | `Triton.Adapter.FireDAC` |
+| `TTritonNetHTTPAdapter` | `THTTPClient` — cliente HTTP built-in do Delphi, zero deps extras | `Triton.Adapter.NetHTTP` |
+| `TTritonSMTPAdapter` | `TIdSMTP` — Indy SMTP com suporte a SSL/STARTTLS | `Triton.Adapter.SMTP` |
+
+---
+
+## Métricas e Observabilidade
+
+`LPool.Snapshot` retorna um `TTritonMetricsSnapshot`:
 
 ```delphi
 var S := LPool.Snapshot;
-WriteLn('Idle    : ', S.IdleCount);
-WriteLn('Borrowed: ', S.BorrowedCount);
-WriteLn('P95 acq : ', S.P95AcquireMs:0:2, 'ms');
-WriteLn('Rejected: ', S.AcquireRejectedCount);
-WriteLn('Leaks   : ', S.LeakDetectedCount);
+WriteLn('Ociosos  : ', S.IdleCount);
+WriteLn('Em uso   : ', S.BorrowedCount);
+WriteLn('P95 acq  : ', S.P95AcquireMs:0:2, 'ms');
+WriteLn('Rejeitados: ', S.AcquireRejectedCount);
+WriteLn('Leaks    : ', S.LeakDetectedCount);
 ```
 
-For event-driven observability, wire up `OnObservation`:
+Para observabilidade orientada a eventos, configure `OnObservation`:
 
 ```delphi
 LOptions.OnObservation := procedure(const AObs: TTritonObservation)
 begin
-  // forward to your logging/tracing backend
+  // encaminhe para o seu backend de log/tracing
   Logger.Warn('[%s] %s: %s', [
     AObs.PoolName,
     GetEnumName(TypeInfo(TTritonObservationKind), Ord(AObs.Kind)),
@@ -250,27 +250,27 @@ begin
 end;
 ```
 
-Observation kinds emitted by the core:
+Tipos de observação emitidos pelo core:
 
-| Kind | When |
-|------|------|
-| `poAcquireTimeout` | Acquire timed out waiting for a slot |
-| `poAcquireRejected` | `MaxPendingWaiters` quota reached |
-| `poCreateFailure` | Adapter failed to create a new instance |
-| `poValidationFailure` | `ValidateOnAcquire` returned `False` |
-| `poResetFailure` | `ResetOnRelease` raised an exception |
-| `poRecycleFailure` | `CanRecycle` returned `False` or raised |
-| `poKeepAliveFailure` | Keep-alive probe failed |
-| `poLeakDetected` | Lease held longer than `LeakDetectionThresholdMs` |
-| `poHousekeeperFailure` | Background maintenance cycle raised an exception |
+| Tipo | Quando |
+|------|--------|
+| `poAcquireTimeout` | Acquire expirou aguardando um slot |
+| `poAcquireRejected` | Cota de `MaxPendingWaiters` atingida |
+| `poCreateFailure` | O adapter falhou ao criar uma nova instância |
+| `poValidationFailure` | `ValidateOnAcquire` retornou `False` |
+| `poResetFailure` | `ResetOnRelease` lançou exceção |
+| `poRecycleFailure` | `CanRecycle` retornou `False` ou lançou exceção |
+| `poKeepAliveFailure` | Sonda de keep-alive falhou |
+| `poLeakDetected` | Lease mantido além de `LeakDetectionThresholdMs` |
+| `poHousekeeperFailure` | Ciclo de manutenção em background lançou exceção |
 
 ---
 
-## Building
+## Build
 
-The project uses Delphi 12 (RAD Studio). No external runtime dependencies beyond the Delphi RTL — adapters require only what they wrap (FireDAC, IndyProtocols).
+O projeto usa Delphi 12 (RAD Studio). Sem dependências externas de runtime além da RTL do Delphi — os adapters requerem apenas o que encapsulam (FireDAC, IndyProtocols).
 
-Open any `.dproj` directly in the Delphi IDE, or build via MSBuild:
+Abra qualquer `.dproj` diretamente no IDE do Delphi, ou compile via MSBuild:
 
 ```powershell
 msbuild samples\01-fake-adapter\Triton.Sample.Fake.dproj /p:Config=Release /p:Platform=Win32
@@ -278,19 +278,19 @@ msbuild samples\01-fake-adapter\Triton.Sample.Fake.dproj /p:Config=Release /p:Pl
 
 ---
 
-## Tests
+## Testes
 
-The DUnitX suite lives in `tests/` and covers 24 test cases:
+A suite DUnitX fica em `tests/` e cobre 24 casos de teste:
 
-- Core lifecycle (create, acquire, release, discard, shutdown)
-- Timeout and rejection under concurrency
+- Lifecycle do core (criar, adquirir, liberar, descartar, shutdown)
+- Timeout e rejeição sob concorrência
 - `MaxLifetimeMs`, `ExpirationJitterMs`, `IdleTimeoutMs`
 - `WarmUp`, `EvictIdle`, `KeepAlive`
-- Leak detection threshold and callback
-- `IdleReusePolicy` (FIFO and LIFO)
-- Create failure, validation failure, reset failure, recycle failure
-- `OnObservation` structured events
-- Housekeeper background worker
+- Threshold de detecção de leak e callback
+- `IdleReusePolicy` (FIFO e LIFO)
+- Falha de create, falha de validação, falha de reset, falha de recycle
+- Eventos estruturados `OnObservation`
+- Worker em background do Housekeeper
 
 ```powershell
 msbuild tests\Triton.Tests.dproj /p:Config=Release /p:Platform=Win32
@@ -300,91 +300,91 @@ msbuild tests\Triton.Tests.dproj /p:Config=Release /p:Platform=Win32
 
 ## Performance & Benchmarks
 
-Triton is measured at two levels: an isolated **pool microbenchmark** that stresses only the acquire/release primitive, and a **real-world soak** that swaps Triton in for another pool under an identical HTTP + database workload.
+O Triton é medido em dois níveis: um **microbenchmark de pool** que estressa só a primitiva de acquire/release, e um **soak de mundo real** que troca o Triton por outro pool sob uma carga idêntica de HTTP + banco.
 
-### Pool primitive (microbenchmark)
+### Primitiva de pool (microbenchmark)
 
-A tight `Acquire`/`Release` loop across N worker threads over a fake (no-I/O) resource isolates the cost of the pool itself — the 3-state futex lock and the lease free-list. This is where the design pays off: an uncontended acquire/release is a pure atomic store with **zero syscalls** (the lock only wakes a futex when a waiter is actually parked), and the hot path allocates **nothing** (leases are recycled, not heap-allocated per acquire).
+Um laço apertado de `Acquire`/`Release` em N threads sobre um recurso fake (sem I/O) isola o custo do pool em si — o lock futex de 3 estados e a free-list de leases. É aqui que o design compensa: um acquire/release sem contenção é um store atômico puro, com **zero syscalls** (o lock só acorda o futex quando há de fato um waiter parado), e o hot path **não aloca nada** (leases são recicladas, não alocadas no heap a cada acquire).
 
-### Real-world soak (same server, same driver — only the pool differs)
+### Soak de mundo real (mesmo servidor, mesmo driver — só o pool muda)
 
-To measure the pool in isolation from the rest of the stack, the **same** HTTP server and the **same** database driver (ADRConnection) were run with two pools — Triton and a mature reference pool — under an identical CRUD + ping workload driven by [k6](https://k6.io). Only the pooling primitive changes between runs, so any delta is the pool.
+Para medir o pool isolado do resto da pilha, o **mesmo** servidor HTTP e o **mesmo** driver de banco (ADRConnection) foram rodados com dois pools — Triton e um pool de referência maduro — sob uma carga idêntica de CRUD + ping via [k6](https://k6.io). Só a primitiva de pool muda entre as rodadas, então qualquer diferença é do pool.
 
-Endurance run — **2000 virtual users, 20 minutes**, ~40:1 pool contention (pool size 50), PostgreSQL:
+Rodada de endurance — **2000 usuários virtuais, 20 minutos**, ~40:1 de contenção (pool de 50), PostgreSQL:
 
-| Metric | Reference pool | **Triton** |
+| Métrica | Pool de referência | **Triton** |
 |---|---|---|
-| Requests served | 1,122,415 | **1,189,696** |
+| Requests servidos | 1.122.415 | **1.189.696** |
 | Throughput | 912 req/s | **967 req/s** (+6%) |
-| Failures | 3.01% | **2.77%** |
-| Median latency | 270 ms | **228 ms** (−16%) |
-| p95 latency | 2.15 s | **1.83 s** (−15%) |
-| Crashes / access violations | none | none |
+| Falhas | 3,01% | **2,77%** |
+| Latência mediana | 270 ms | **228 ms** (−16%) |
+| p95 | 2,15 s | **1,83 s** (−15%) |
+| Crashes / access violations | nenhum | nenhum |
 
-Both pools stayed up for the entire run — over a **million requests each** — with zero crashes and zero access violations under sustained churn.
+Os dois pools ficaram de pé a rodada inteira — mais de **um milhão de requests cada** — com zero crashes e zero access violations sob churn sustentado.
 
-Reading the numbers honestly: under **moderate** load the two pools are effectively tied. The CRUD workload is database-bound, so the pool overhead (microseconds) is masked by query latency (milliseconds). The gap opens under **high contention** — the more threads compete for a slot, the more the 3-state lock and the allocation-free acquire matter, and Triton pulls ahead on throughput, tail latency and failure rate.
+Lendo os números com honestidade: sob carga **moderada** os dois pools praticamente empatam. A carga de CRUD é DB-bound, então o overhead do pool (microssegundos) fica mascarado pela latência da query (milissegundos). A diferença aparece sob **alta contenção** — quanto mais threads disputam um slot, mais o lock de 3 estados e o acquire sem alocação pesam, e o Triton abre vantagem em throughput, cauda de latência e taxa de falha.
 
-> **Takeaway:** at low concurrency Triton is a wash against a lean pool (both are dominated by the resource, not the pool). Its advantage is the **tail under saturation** and **predictable behavior under sustained churn**.
+> **Resumo:** em baixa concorrência o Triton empata com um pool enxuto (ambos são dominados pelo recurso, não pelo pool). A vantagem dele é a **cauda sob saturação** e o **comportamento previsível sob churn sustentado**.
 
-To reproduce: `samples/06-benchmark-pool-latency` measures acquire/release latency on the pool primitive, and `samples/05-benchmark-sqlite` runs the pool behind a real SQLite resource. The end-to-end soak swaps the pool behind an HTTP service and drives it with a load generator ([k6](https://k6.io)).
-
----
-
-## Inspiration
-
-| Library | What was taken |
-|---------|---------------|
-| [HikariCP](https://github.com/brettwooldridge/HikariCP) | `LeakDetectionThreshold`, `MaxLifetime`, keep-alive, fixed-pool sizing guidance |
-| [Apache Commons Pool 2](https://commons.apache.org/proper/commons-pool/) | FIFO/LIFO idle policy, evictor pattern, maintenance outside hot path |
-| [Npgsql](https://github.com/npgsql/npgsql) | Pool as first-class infrastructure, pluggable observability |
-| [Go sync.Pool](https://pkg.go.dev/sync) | Hot path design reference (per-core sharding considered, not adopted) |
-| [ASP.NET Core ObjectPool](https://learn.microsoft.com/en-us/aspnet/core/performance/objectpool) | Explicit `Create` / `Return` lifecycle with reset policy |
+Para reproduzir: `samples/06-benchmark-pool-latency` mede a latência de acquire/release da primitiva, e `samples/05-benchmark-sqlite` roda o pool por trás de um recurso SQLite real. O soak ponta-a-ponta troca o pool por trás de um serviço HTTP e o dirige com um gerador de carga ([k6](https://k6.io)).
 
 ---
 
-## Contributing
+## Inspirações
 
-See [CONTRIBUTING.md](./docs/CONTRIBUTING.md) for guidelines on adapters, tests, playbook updates and pull request flow.
-
----
-
-## Documentation
-
-The full reference lives in the [Playbook](./docs/playbook/README.md) — a modular guide covering concepts, adapters, operations and recipes.
-
-| Section | Contents |
-|---------|----------|
-| [Overview](./docs/playbook/01-overview/README.md) | What Triton is, architecture layers, when to use |
-| [Core Concepts](./docs/playbook/02-core-concepts/README.md) | Lease semantics, slot state machine, adapter contract, options |
-| [Adapters](./docs/playbook/03-adapters/README.md) | FireDAC, THTTPClient, TIdSMTP, building your own adapter |
-| [Operations & Runtime](./docs/playbook/04-operations/README.md) | Observability, metrics, backpressure, leak detection, housekeeper |
-| [Recipes](./docs/playbook/05-recipes/README.md) | Ready-to-use patterns for common scenarios |
+| Biblioteca | O que foi aproveitado |
+|------------|----------------------|
+| [HikariCP](https://github.com/brettwooldridge/HikariCP) | `LeakDetectionThreshold`, `MaxLifetime`, keep-alive, guia de sizing com pool fixo |
+| [Apache Commons Pool 2](https://commons.apache.org/proper/commons-pool/) | Política FIFO/LIFO, padrão Evictor, manutenção fora do caminho quente |
+| [Npgsql](https://github.com/npgsql/npgsql) | Pool como infraestrutura de primeira classe, observabilidade plugável |
+| [Go sync.Pool](https://pkg.go.dev/sync) | Referência de design do hot path (sharding por core considerado, não adotado) |
+| [ASP.NET Core ObjectPool](https://learn.microsoft.com/en-us/aspnet/core/performance/objectpool) | Lifecycle explícito de `Create` / `Return` com política de reset |
 
 ---
 
-## The Olympian Family
+## Contribuindo
 
-> *Poseidon commands the seas — raw power, the async engine beneath the waves.*
-> *Triton, his son, guards the depths — holds the connections that must not be lost.*
-> *Hermes runs between all realms — carries messages, faster than any wave.*
-> *Hefesto forges in the depths — invisible, tireless, turning raw material into finished work.*
-> *Apollo is the god of light and truth — brings everything to light.*
-
-| Project | Myth | Role |
-|---------|------|------|
-| [**Poseidon**](https://github.com/herlondf/poseidon) | God of the seas | Async-native HTTP framework + I/O engine — IOCP/RIO, io_uring/epoll |
-| **Triton** (this) | Son of Poseidon, guardian of the depths | Generic resource pool — connections, clients, SMTP |
-| [**Hermes**](https://github.com/herlondf/hermes) | Messenger of the gods, guide between realms | Redis client — key-value, pub/sub, messaging |
-| [**Hefesto**](https://github.com/herlondf/hefesto) | Forgemaster of the gods, works unseen | Background jobs — queues, workers, retry, scheduling |
-| [**Apollo**](https://github.com/herlondf/apollo) | God of light and truth, brings things to light | Structured logging — async sinks, OTLP, Seq, Loki, Datadog |
+Veja [CONTRIBUTING.md](./docs/CONTRIBUTING.md) com diretrizes sobre adapters, testes, atualização do playbook e fluxo de pull request.
 
 ---
 
-## License
+## Documentação
+
+A referência completa está no [Playbook](./docs/playbook_pt-br/README.md) — um guia modular cobrindo conceitos, adapters, operação e receitas.
+
+| Seção | Conteúdo |
+|-------|----------|
+| [Visão geral](./docs/playbook_pt-br/01-visao-geral/README.md) | O que é o Triton, arquitetura em camadas, quando usar |
+| [Conceitos core](./docs/playbook_pt-br/02-conceitos-core/README.md) | Lease semantics, slot state machine, adapter contract, opções |
+| [Adapters](./docs/playbook_pt-br/03-adapters/README.md) | FireDAC, THTTPClient, TIdSMTP, criando seu adapter |
+| [Operação e runtime](./docs/playbook_pt-br/04-operacao-e-runtime/README.md) | Observabilidade, métricas, backpressure, leak detection, housekeeper |
+| [Receitas](./docs/playbook_pt-br/05-receitas/README.md) | Padrões prontos para cenários comuns |
+
+---
+
+## A Família Olímpica
+
+> *Poseidon comanda os mares — poder bruto, a engine assíncrona sob as ondas.*
+> *Triton, seu filho, guarda as profundezas — retém as conexões que não podem se perder.*
+> *Hermes percorre todos os reinos — carrega mensagens, mais rápido que qualquer onda.*
+> *Hefesto forja nas profundezas — invisível, incansável, transformando matéria bruta em obra acabada.*
+> *Apollo é o deus da luz e da verdade — traz tudo à luz.*
+
+| Projeto | Mito | Papel |
+|---------|------|-------|
+| [**Poseidon**](https://github.com/herlondf/poseidon) | Deus dos mares | Framework HTTP assíncrono nativo + engine de I/O — IOCP/RIO, io_uring/epoll |
+| **Triton** (esta) | Filho de Poseidon, guardião das profundezas | Pool de recursos genérico — conexões, clientes, SMTP |
+| [**Hermes**](https://github.com/herlondf/hermes) | Mensageiro dos deuses, guia entre os reinos | Cliente Redis — chave-valor, pub/sub, mensageria |
+| [**Hefesto**](https://github.com/herlondf/hefesto) | Forjador dos deuses, trabalha nas sombras | Jobs em background — filas, workers, retry, agendamento |
+| [**Apollo**](https://github.com/herlondf/apollo) | Deus da luz e da verdade, traz as coisas à luz | Logging estruturado — sinks assíncronos, OTLP, Seq, Loki, Datadog |
+
+---
+
+## Licença
 
 MIT
 
 ---
 
-> 🇧🇷 Leia este documento em português: [README_pt-br.md](./README_pt-br.md)
+> 🇺🇸 Read this document in English: [README_en.md](./README_en.md)
