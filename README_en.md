@@ -73,30 +73,6 @@ Five phases, one 36-second loop: **warm-up** creates `MinSize` instances up fron
 
 ---
 
-## Configuration Reference
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `MinSize` | Integer | 0 | Minimum number of idle resources to maintain |
-| `MaxSize` | Integer | 32 | Maximum total resources the pool will create |
-| `AcquireTimeoutMs` | Cardinal | 5000 | How long to wait for an available resource (ms) |
-| `IdleTimeoutMs` | Cardinal | 30000 | How long a resource can sit idle before eviction (ms) |
-| `MaxLifetimeMs` | Cardinal | 0 | Maximum lifetime of any resource (ms); 0 = disabled |
-| `ExpirationJitterMs` | Cardinal | 0 | Random jitter subtracted from lifetime to prevent synchronized expiration |
-| `IdleTimeoutJitterMs` | Cardinal | High(Cardinal) (inherit `ExpirationJitterMs`) | Jitter for `IdleTimeoutMs` specifically: set it once the jitter value approaches or exceeds `IdleTimeoutMs`, otherwise the idle-eviction window collapses toward "anywhere from ~0 to IdleTimeoutMs" |
-| `LeakDetectionThresholdMs` | Cardinal | 0 | Emit observation if a lease is held longer than this (0 = disabled) |
-| `KeepAliveIntervalMs` | Cardinal | 0 | How often to probe idle resources (0 = disabled) |
-| `HousekeeperIntervalMs` | Cardinal | 0 | How often the background worker runs maintenance (0 = disabled) |
-| `IdleReusePolicy` | Enum | `irpLIFO` | `irpLIFO` (most recently used first) or `irpFIFO` |
-| `MaxPendingWaiters` | Integer | 0 | Max threads waiting for a resource; 0 = unlimited |
-| `ValidateOnAcquire` | Boolean | True | Run `adapter.ValidateOnAcquire` before delivering a resource |
-| `ResetOnRelease` | Boolean | True | Run `adapter.ResetOnRelease` before returning a resource to idle |
-| `MetricsEnabled` | Boolean | True | Collect detailed acquire latency percentiles and peaks |
-| `OnLeakDetected` | Callback | nil | Called when a suspected lease leak is detected |
-| `OnObservation` | Callback | nil | Receives structured `TTritonObservation` events |
-
----
-
 ## Performance & Benchmarks
 
 Measured at two levels: an isolated microbenchmark of the `Acquire`/`Release` primitive (zero syscalls on the uncontended path, no allocation on the hot path) and a real-world soak (same HTTP server, same database driver, only the pool differs) with **2000 virtual users for 20 minutes**, ~40:1 pool contention, PostgreSQL:
@@ -111,18 +87,6 @@ Measured at two levels: an isolated microbenchmark of the `Acquire`/`Release` pr
 
 ---
 
-## Inspiration
-
-| Library | What was taken |
-|---------|---------------|
-| [HikariCP](https://github.com/brettwooldridge/HikariCP) | `LeakDetectionThreshold`, `MaxLifetime`, keep-alive, fixed-pool sizing guidance |
-| [Apache Commons Pool 2](https://commons.apache.org/proper/commons-pool/) | FIFO/LIFO idle policy, evictor pattern, maintenance outside hot path |
-| [Npgsql](https://github.com/npgsql/npgsql) | Pool as first-class infrastructure, pluggable observability |
-| [Go sync.Pool](https://pkg.go.dev/sync) | Hot path design reference (per-core sharding considered, not adopted) |
-| [ASP.NET Core ObjectPool](https://learn.microsoft.com/en-us/aspnet/core/performance/objectpool) | Explicit `Create` / `Return` lifecycle with reset policy |
-
----
-
 ## Documentation
 
 The full reference lives in the [Playbook](./docs/playbook/README.md), a modular guide covering concepts, adapters, operations and recipes.
@@ -130,7 +94,9 @@ The full reference lives in the [Playbook](./docs/playbook/README.md), a modular
 | Section | Contents |
 |---------|----------|
 | [Overview](./docs/playbook/01-overview/README.md) | What Triton is, architecture layers, when to use |
+| [Inspiration](./docs/playbook/01-overview/inspiration.md) | Libraries that shaped Triton's design and what was taken from each |
 | [Core Concepts](./docs/playbook/02-core-concepts/README.md) | Lease semantics, slot state machine, adapter contract, options |
+| [Configuration Reference](./docs/playbook/02-core-concepts/options-and-defaults.md) | Every `TTritonOptions` field, type, default, and when to tune it |
 | [Adapters](./docs/playbook/03-adapters/README.md) | FireDAC, THTTPClient, TIdSMTP, building your own adapter |
 | [Operations & Runtime](./docs/playbook/04-operations/README.md) | Observability, metrics, backpressure, leak detection, housekeeper |
 | [Recipes](./docs/playbook/05-recipes/README.md) | Ready-to-use patterns for common scenarios |
@@ -140,7 +106,6 @@ The full reference lives in the [Playbook](./docs/playbook/README.md), a modular
 ## The Olympian Family
 
 > *Poseidon commands the seas: raw power, the async engine beneath the waves.*
-> *Triton, his son, guards the depths: holds the connections that must not be lost.*
 > *Hermes runs between all realms: carries messages, faster than any wave.*
 > *Hefesto forges in the depths: invisible, tireless, turning raw material into finished work.*
 > *Apollo is the god of light and truth: brings everything to light.*
@@ -148,7 +113,6 @@ The full reference lives in the [Playbook](./docs/playbook/README.md), a modular
 | Project | Myth | Role |
 |---------|------|------|
 | [**Poseidon**](https://github.com/herlondf/poseidon) | God of the seas | Async-native HTTP framework + I/O engine (IOCP/RIO, io_uring/epoll) |
-| **Triton** (this) | Son of Poseidon, guardian of the depths | Generic resource pool (connections, clients, SMTP) |
 | [**Hermes**](https://github.com/herlondf/hermes) | Messenger of the gods, guide between realms | Redis client (key-value, pub/sub, messaging) |
 | [**Hefesto**](https://github.com/herlondf/hefesto) | Forgemaster of the gods, works unseen | Background jobs (queues, workers, retry, scheduling) |
 | [**Apollo**](https://github.com/herlondf/apollo) | God of light and truth, brings things to light | Structured logging (async sinks, OTLP, Seq, Loki, Datadog) |
@@ -158,12 +122,6 @@ The full reference lives in the [Playbook](./docs/playbook/README.md), a modular
 ## Contributing
 
 See [CONTRIBUTING.md](./docs/CONTRIBUTING.md) for guidelines on adapters, tests, playbook updates and pull request flow. *(Contributing docs are pt-BR only, per project convention.)*
-
----
-
-## License
-
-MIT
 
 ---
 
