@@ -14,6 +14,8 @@ type
     procedure ConcurrentAcquireRelease_RespectsMaxSizeAndFinishesClean;
     [Test]
     procedure ShortSoak_MaintainsCountersAndAvoidsTimeouts;
+    [Test]
+    procedure Shutdown_WakesAllWaitersPromptlyInsteadOfOnlyOne;
   end;
   {$M-}
 
@@ -21,8 +23,10 @@ implementation
 
 uses
   System.SysUtils,
+  System.Classes,
   System.Threading,
   System.SyncObjs,
+  System.Diagnostics,
   Triton.Core,
   Triton.Core.Interfaces,
   Triton.Core.Options,
@@ -132,6 +136,66 @@ begin
   Assert.AreEqual(0, Integer(LSnapshot.AcquireTimeoutCount));
   Assert.AreEqual(ThreadCount * IterationsPerThread,
     Integer(LSnapshot.AcquireSuccessCount));
+end;
+
+procedure TTritonCoreConcurrencyTests.Shutdown_WakesAllWaitersPromptlyInsteadOfOnlyOne;
+const
+  WaiterCount = 6;
+  AcquireTimeoutMs = 3000;
+var
+  LAdapter: TTritonTestAdapter;
+  LOptions: TTritonOptions;
+  LPool: ITriton<TTritonTestResource>;
+  LHolder: ITritonLease<TTritonTestResource>;
+  LAllWaiting: TCountdownEvent;
+  LElapsedMs: TArray<Int64>;
+  I: Integer;
+begin
+  // Regression test for TTritonEvent.SignalAll on Windows: an auto-reset
+  // TEvent can only ever wake ONE waiter per signal, so WakeWaitingThreads
+  // (called from Shutdown) used to strand every waiter but the first, each
+  // one waiting out its own AcquireTimeoutMs instead of waking immediately.
+  LAdapter := TTritonTestAdapter.Create([], [], [], []);
+  LOptions := DefaultTritonOptions;
+  LOptions.MaxSize := 1;
+  LOptions.AcquireTimeoutMs := AcquireTimeoutMs;
+  LPool := TTriton<TTritonTestResource>.New(LAdapter, LOptions);
+
+  LHolder := LPool.Acquire; // occupy the only slot so every waiter below blocks
+
+  LAllWaiting := TCountdownEvent.Create(WaiterCount);
+  SetLength(LElapsedMs, WaiterCount);
+  try
+    TTask.Run(
+      procedure
+      begin
+        LAllWaiting.WaitFor(2000);
+        Sleep(50); // let the TryAcquire calls actually enter the wait
+        LPool.Shutdown;
+      end);
+
+    TParallel.For(0, WaiterCount - 1,
+      procedure(AIndex: Integer)
+      var
+        LLease: ITritonLease<TTritonTestResource>;
+        LWatch: TStopwatch;
+      begin
+        LAllWaiting.Signal;
+        LWatch := TStopwatch.StartNew;
+        LPool.TryAcquire(AcquireTimeoutMs, LLease);
+        LElapsedMs[AIndex] := LWatch.ElapsedMilliseconds;
+      end);
+
+    for I := 0 to WaiterCount - 1 do
+      Assert.IsTrue(LElapsedMs[I] < (AcquireTimeoutMs div 2),
+        Format('Waiter %d took %dms to wake up after Shutdown — expected ' +
+          'well under %dms. If this fires, SignalAll regressed to waking ' +
+          'only one waiter.', [I, LElapsedMs[I], AcquireTimeoutMs div 2]));
+  finally
+    LAllWaiting.Free;
+  end;
+
+  LHolder.Release;
 end;
 
 initialization

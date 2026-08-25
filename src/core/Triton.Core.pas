@@ -105,7 +105,8 @@ type
     procedure DestroySlot(ASlot: TTritonSlot<T>);
     function SlotSalt(ASlot: TTritonSlot<T>): NativeInt;
     function JitteredTimeoutMs(const ABaseMs: Cardinal;
-      const ASalt: NativeInt): Cardinal;
+      const ASalt: NativeInt; const AJitterMs: Cardinal): Cardinal;
+    function EffectiveIdleJitterMs: Cardinal;
     function ElapsedMilliseconds(const AStamp: Int64): UInt64;
     procedure UpdatePeak(var ATarget: Int64; const AValue: Int64);
     function CanQueueWaiter: Boolean;
@@ -189,6 +190,22 @@ begin
   Result := TInterlocked.Decrement(FRefCount);
   if Result <> 0 then
     Exit;
+
+  // Safety net: the caller dropped the last reference without ever calling
+  // Release or Discard (forgot the try/finally, an exception skipped it, or
+  // the interface variable simply went out of scope). Without this, FSlot
+  // below would just be dropped on the floor — never returned to idle, never
+  // destroyed — a silent, permanent capacity leak. Leak detection cannot see
+  // it either, because ReportLateLease is otherwise only reached from Release
+  // /Discard. Treat it as an implicit Discard so the slot is reclaimed and
+  // the leak becomes observable.
+  if Assigned(FOwner) and Assigned(FSlot) then
+  begin
+    FOwner.ReportLateLease(FSlot, FBorrowedStamp, True);
+    FOwner.ReleaseSlot(FSlot, True);
+    FSlot := nil;
+  end;
+
   // Last reference dropped. Try to hand the lease object back to the pool for
   // zero-alloc reuse. RecycleLease clears FOwnerRef under its own lock (before
   // the lease can be re-borrowed) and holds the pool alive for the whole call,
@@ -504,17 +521,17 @@ begin
 end;
 
 function TTriton<T>.JitteredTimeoutMs(const ABaseMs: Cardinal;
-  const ASalt: NativeInt): Cardinal;
+  const ASalt: NativeInt; const AJitterMs: Cardinal): Cardinal;
 var
   LWindow: Cardinal;
   LHash: UInt64;
   LJitter: Cardinal;
 begin
   Result := ABaseMs;
-  if (ABaseMs = 0) or (FOptions.ExpirationJitterMs = 0) then
+  if (ABaseMs = 0) or (AJitterMs = 0) then
     Exit;
 
-  LWindow := Min(FOptions.ExpirationJitterMs, ABaseMs - 1);
+  LWindow := Min(AJitterMs, ABaseMs - 1);
   if LWindow = 0 then
     Exit;
 
@@ -524,6 +541,14 @@ begin
   Result := ABaseMs - LJitter;
   if Result = 0 then
     Result := 1;
+end;
+
+function TTriton<T>.EffectiveIdleJitterMs: Cardinal;
+begin
+  if FOptions.IdleTimeoutJitterMs = High(Cardinal) then
+    Result := FOptions.ExpirationJitterMs
+  else
+    Result := FOptions.IdleTimeoutJitterMs;
 end;
 
 function TTriton<T>.ElapsedMilliseconds(const AStamp: Int64): UInt64;
@@ -547,7 +572,8 @@ function TTriton<T>.IsSlotExpired(ASlot: TTritonSlot<T>): Boolean;
 begin
   Result := Assigned(ASlot) and (FOptions.MaxLifetimeMs > 0) and
     (ElapsedMilliseconds(ASlot.CreatedStamp) >=
-      JitteredTimeoutMs(FOptions.MaxLifetimeMs, SlotSalt(ASlot)));
+      JitteredTimeoutMs(FOptions.MaxLifetimeMs, SlotSalt(ASlot),
+        FOptions.ExpirationJitterMs));
 end;
 
 procedure TTriton<T>.EvictIdle;
@@ -739,7 +765,7 @@ begin
     ((FOptions.IdleTimeoutMs > 0) and
      (ElapsedMilliseconds(ASlot.LastReleasedStamp) >=
        JitteredTimeoutMs(FOptions.IdleTimeoutMs,
-         SlotSalt(ASlot) xor NativeInt($517CC1B7)))));
+         SlotSalt(ASlot) xor NativeInt($517CC1B7), EffectiveIdleJitterMs))));
 end;
 
 function TTriton<T>.ShouldKeepAliveSlot(ASlot: TTritonSlot<T>): Boolean;
@@ -1240,7 +1266,7 @@ var
 begin
   LWaiting := TInterlocked.Read(FWaitingCount);
   if LWaiting > 0 then
-    FIdleEvent.SignalAll;
+    FIdleEvent.SignalAll(LWaiting);
 end;
 
 end.

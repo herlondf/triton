@@ -34,7 +34,12 @@ type
   TTritonEvent = class
   private
     {$IFDEF MSWINDOWS}
-    FEvent: TEvent;
+    // A counting semaphore, not an auto-reset TEvent: an auto-reset event can
+    // only ever wake ONE waiter per Signal, so SignalAll on Windows used to be
+    // indistinguishable from Signal — WakeWaitingThreads (used on Shutdown and
+    // pool-shrink) would strand every waiter but the first. A semaphore lets
+    // SignalAll release exactly N permits for N waiting threads.
+    FSemaphore: TSemaphore;
     {$ELSE}
     FFutexWord: Integer; // 0 = no waiters, 1 = has waiters
     {$ENDIF}
@@ -43,7 +48,7 @@ type
     destructor Destroy; override;
     function WaitFor(ATimeoutMs: Cardinal): TWaitResult;
     procedure Signal;
-    procedure SignalAll;
+    procedure SignalAll(ACount: Integer);
   end;
 
   // Lock-free LIFO stack node
@@ -181,7 +186,7 @@ constructor TTritonEvent.Create;
 begin
   inherited Create;
   {$IFDEF MSWINDOWS}
-  FEvent := TEvent.Create(nil, False, False, '');
+  FSemaphore := TSemaphore.Create(nil, 0, MaxInt, '');
   {$ELSE}
   FFutexWord := 0;
   {$ENDIF}
@@ -190,7 +195,7 @@ end;
 destructor TTritonEvent.Destroy;
 begin
   {$IFDEF MSWINDOWS}
-  FreeAndNil(FEvent);
+  FreeAndNil(FSemaphore);
   {$ENDIF}
   inherited Destroy;
 end;
@@ -198,7 +203,7 @@ end;
 function TTritonEvent.WaitFor(ATimeoutMs: Cardinal): TWaitResult;
 begin
   {$IFDEF MSWINDOWS}
-  Result := FEvent.WaitFor(ATimeoutMs);
+  Result := FSemaphore.WaitFor(ATimeoutMs);
   {$ELSE}
   TInterlocked.Exchange(FFutexWord, 0);
   if triton_futex_wait(@FFutexWord, 0, ATimeoutMs) = 0 then
@@ -215,17 +220,18 @@ end;
 procedure TTritonEvent.Signal;
 begin
   {$IFDEF MSWINDOWS}
-  FEvent.SetEvent;
+  FSemaphore.Release;
   {$ELSE}
   TInterlocked.Exchange(FFutexWord, 1);
   triton_futex_wake(@FFutexWord, 1);
   {$ENDIF}
 end;
 
-procedure TTritonEvent.SignalAll;
+procedure TTritonEvent.SignalAll(ACount: Integer);
 begin
   {$IFDEF MSWINDOWS}
-  FEvent.SetEvent;
+  if ACount > 0 then
+    FSemaphore.Release(ACount);
   {$ELSE}
   TInterlocked.Exchange(FFutexWord, 1);
   triton_futex_wake(@FFutexWord, MaxInt);

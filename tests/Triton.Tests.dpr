@@ -9,7 +9,8 @@ uses
   DUnitX.Loggers.Console,
   DUnitX.Loggers.XML.NUnit,
   Triton.Core.Tests,
-  Triton.Core.Concurrency.Tests;
+  Triton.Core.Concurrency.Tests,
+  Triton.Core.AsyncPool.Tests;
 
 var
   LRunner: ITestRunner;

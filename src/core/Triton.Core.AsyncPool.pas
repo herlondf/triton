@@ -74,7 +74,13 @@ type
     // on this core, immediately serves the next one (zero context switch).
     procedure Release(ACoreIdx: Integer; ALease: ITritonLease<T>);
 
-    // Drain expired pending requests (called by housekeeper)
+    // Retries every pending request against the global pool and expires
+    // whatever is still waiting past FTimeoutMs (called by housekeeper).
+    // A pending request is only ever served immediately by Release() on the
+    // SAME core it was enqueued on — a slot returned directly to FPool
+    // (bypassing this wrapper) would otherwise never reach it except by
+    // timing out, even though capacity was available. This sweep closes
+    // that gap.
     procedure DrainExpired;
 
     // Pre-warm per-core pools
@@ -255,13 +261,22 @@ begin
 end;
 
 procedure TTritonAsyncPool<T>.DrainExpired;
+type
+  TServedRequest = record
+    Pending: TPendingRequest;
+    Lease: ITritonLease<T>;
+  end;
 var
   I, J: Integer;
   LNow: UInt64;
+  LLease: ITritonLease<T>;
   LPending: TPendingRequest;
+  LServedItem: TServedRequest;
+  LServed: TList<TServedRequest>;
   LExpired: TList<TPendingRequest>;
 begin
   LNow := TThread.GetTickCount64;
+  LServed := TList<TServedRequest>.Create;
   LExpired := TList<TPendingRequest>.Create;
   try
     for I := 0 to FCoreCount - 1 do
@@ -271,9 +286,21 @@ begin
         J := 0;
         while J < FCores[I].PendingQueue.Count do
         begin
-          if (LNow - FCores[I].PendingQueue[J].EnqueuedTick) > FTimeoutMs then
+          LPending := FCores[I].PendingQueue[J];
+          // Give every pending request a shot at the global pool on each
+          // sweep before falling back to the timeout check — see the
+          // DrainExpired comment in the interface section for why this is
+          // needed (Release() alone can strand a request on a starved core).
+          if FPool.TryAcquire(0, LLease) then
           begin
-            LExpired.Add(FCores[I].PendingQueue[J]);
+            LServedItem.Pending := LPending;
+            LServedItem.Lease := LLease;
+            LServed.Add(LServedItem);
+            FCores[I].PendingQueue.Delete(J);
+          end
+          else if (LNow - LPending.EnqueuedTick) > FTimeoutMs then
+          begin
+            LExpired.Add(LPending);
             FCores[I].PendingQueue.Delete(J);
           end
           else
@@ -284,6 +311,10 @@ begin
       end;
     end;
 
+    for J := 0 to LServed.Count - 1 do
+      if Assigned(LServed[J].Pending.OnSuccess) then
+        LServed[J].Pending.OnSuccess(LServed[J].Lease);
+
     for J := 0 to LExpired.Count - 1 do
     begin
       LPending := LExpired[J];
@@ -292,6 +323,7 @@ begin
     end;
   finally
     LExpired.Free;
+    LServed.Free;
   end;
 end;
 

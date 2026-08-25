@@ -54,6 +54,14 @@ type
     procedure InvalidOptions_RaisesAtPoolCreation;
     [Test]
     procedure CreateFailure_CountsAndPropagates;
+    [Test]
+    procedure ForgottenLease_WithLeakDetection_ReclaimsSlotAndReportsLeak;
+    [Test]
+    procedure ForgottenLease_WithoutLeakDetection_StillReclaimsSlot;
+    [Test]
+    procedure IdleTimeoutJitterMs_DefaultsToSharedExpirationJitter;
+    [Test]
+    procedure IdleTimeoutJitterMs_WhenSet_OverridesSharedExpirationJitter;
   end;
   {$M-}
 
@@ -726,6 +734,132 @@ begin
   Assert.AreEqual(1, Integer(LSnapshot.CreateFailureCount));
   Assert.AreEqual(1, LAdapter.CreateCount);
   Assert.AreEqual(0, Integer(LSnapshot.CreatedCount));
+end;
+
+procedure TTritonCoreTests.ForgottenLease_WithLeakDetection_ReclaimsSlotAndReportsLeak;
+var
+  LAdapter: TTritonTestAdapter;
+  LPool: ITriton<TTritonTestResource>;
+  LOptions: TTritonOptions;
+  LLease: ITritonLease<TTritonTestResource>;
+  LSnapshot: TTritonMetricsSnapshot;
+  LCallbackCount: Integer;
+begin
+  LAdapter := TTritonTestAdapter.Create([], [], [], []);
+  LOptions := DefaultTritonOptions;
+  LOptions.MaxSize := 1;
+  LOptions.LeakDetectionThresholdMs := 1;
+  LCallbackCount := 0;
+  LOptions.OnLeakDetected :=
+    procedure(const AMessage: string)
+    begin
+      Inc(LCallbackCount);
+    end;
+  LPool := NewPool(LAdapter, LOptions);
+
+  LLease := LPool.Acquire;
+  Sleep(10);
+  LLease := nil; // caller forgot to call Release/Discard — last interface ref drops here
+
+  LSnapshot := LPool.Snapshot;
+  Assert.AreEqual(0, Integer(LSnapshot.BorrowedCount));
+  Assert.AreEqual(1, Integer(LSnapshot.DiscardCount));
+  Assert.AreEqual(1, Integer(LSnapshot.DiscardByCallerCount));
+  Assert.AreEqual(1, LAdapter.DestroyCount);
+  Assert.AreEqual(1, Integer(LSnapshot.LeakDetectedCount));
+  Assert.AreEqual(1, LCallbackCount);
+
+  // Capacity must be usable again, not permanently lost.
+  LLease := LPool.Acquire;
+  try
+    Assert.AreEqual(2, LLease.Instance.Id);
+  finally
+    LLease.Release;
+  end;
+end;
+
+procedure TTritonCoreTests.ForgottenLease_WithoutLeakDetection_StillReclaimsSlot;
+var
+  LAdapter: TTritonTestAdapter;
+  LPool: ITriton<TTritonTestResource>;
+  LOptions: TTritonOptions;
+  LLease: ITritonLease<TTritonTestResource>;
+  LSnapshot: TTritonMetricsSnapshot;
+begin
+  LAdapter := TTritonTestAdapter.Create([], [], [], []);
+  LOptions := DefaultTritonOptions; // LeakDetectionThresholdMs stays 0 (disabled)
+  LOptions.MaxSize := 1;
+  LPool := NewPool(LAdapter, LOptions);
+
+  LLease := LPool.Acquire;
+  LLease := nil; // forgotten — no Release, no Discard
+
+  LSnapshot := LPool.Snapshot;
+  Assert.AreEqual(0, Integer(LSnapshot.BorrowedCount));
+  Assert.AreEqual(1, LAdapter.DestroyCount);
+
+  LLease := LPool.Acquire;
+  try
+    Assert.AreEqual(2, LLease.Instance.Id);
+  finally
+    LLease.Release;
+  end;
+end;
+
+procedure TTritonCoreTests.IdleTimeoutJitterMs_DefaultsToSharedExpirationJitter;
+var
+  LAdapter: TTritonTestAdapter;
+  LPool: ITriton<TTritonTestResource>;
+  LOptions: TTritonOptions;
+  LLease: ITritonLease<TTritonTestResource>;
+  LSnapshot: TTritonMetricsSnapshot;
+begin
+  LAdapter := TTritonTestAdapter.Create([], [], [], []);
+  LOptions := DefaultTritonOptions;
+  LOptions.MaxSize := 1;
+  LOptions.IdleTimeoutMs := 30;
+  LOptions.ExpirationJitterMs := 20;
+  // IdleTimeoutJitterMs left at its default sentinel — must behave exactly
+  // like the legacy shared-jitter path.
+  LPool := NewPool(LAdapter, LOptions);
+
+  LLease := LPool.Acquire;
+  LLease.Release;
+  Sleep(45);
+  LPool.EvictIdle;
+
+  LSnapshot := LPool.Snapshot;
+  Assert.AreEqual(0, Integer(LSnapshot.CreatedCount));
+  Assert.AreEqual(0, Integer(LSnapshot.IdleCount));
+end;
+
+procedure TTritonCoreTests.IdleTimeoutJitterMs_WhenSet_OverridesSharedExpirationJitter;
+var
+  LAdapter: TTritonTestAdapter;
+  LPool: ITriton<TTritonTestResource>;
+  LOptions: TTritonOptions;
+  LLease: ITritonLease<TTritonTestResource>;
+  LSnapshot: TTritonMetricsSnapshot;
+begin
+  LAdapter := TTritonTestAdapter.Create([], [], [], []);
+  LOptions := DefaultTritonOptions;
+  LOptions.MaxSize := 1;
+  LOptions.IdleTimeoutMs := 1000;
+  // ExpirationJitterMs bigger than IdleTimeoutMs is exactly the footgun: if it
+  // still drove idle eviction, JitteredTimeoutMs would clamp the window to
+  // IdleTimeoutMs-1 and this slot could evict almost immediately.
+  LOptions.ExpirationJitterMs := 5000;
+  LOptions.IdleTimeoutJitterMs := 5; // explicit, small, idle-specific jitter
+  LPool := NewPool(LAdapter, LOptions);
+
+  LLease := LPool.Acquire;
+  LLease.Release;
+  Sleep(30); // well under IdleTimeoutMs(1000) minus the small idle jitter(<=5)
+  LPool.EvictIdle;
+
+  LSnapshot := LPool.Snapshot;
+  Assert.AreEqual(1, Integer(LSnapshot.CreatedCount));
+  Assert.AreEqual(1, Integer(LSnapshot.IdleCount));
 end;
 
 initialization

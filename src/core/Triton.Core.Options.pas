@@ -17,6 +17,14 @@ type
     IdleTimeoutMs: Cardinal;
     MaxLifetimeMs: Cardinal;
     ExpirationJitterMs: Cardinal;
+    // Jitter applied to IdleTimeoutMs specifically. Default (High(Cardinal))
+    // means "not set" — falls back to ExpirationJitterMs, preserving the
+    // historical shared-jitter behavior. Set explicitly when IdleTimeoutMs
+    // needs a smaller stagger than MaxLifetimeMs: reusing ExpirationJitterMs
+    // for both is a footgun once the jitter magnitude approaches or exceeds
+    // IdleTimeoutMs — the eviction window collapses to "anywhere from ~0 to
+    // IdleTimeoutMs" instead of a small stagger near the boundary.
+    IdleTimeoutJitterMs: Cardinal;
     LeakDetectionThresholdMs: Cardinal;
     KeepAliveIntervalMs: Cardinal;
     HousekeeperIntervalMs: Cardinal;
@@ -41,6 +49,7 @@ begin
   Result.IdleTimeoutMs := 30000;
   Result.MaxLifetimeMs := 0;
   Result.ExpirationJitterMs := 0;
+  Result.IdleTimeoutJitterMs := High(Cardinal); // sentinel: inherit ExpirationJitterMs
   Result.LeakDetectionThresholdMs := 0;
   Result.KeepAliveIntervalMs := 0;
   Result.HousekeeperIntervalMs := 0;
