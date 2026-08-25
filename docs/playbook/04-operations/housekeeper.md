@@ -40,8 +40,12 @@ A failed probe emits `poKeepAliveFailure` and discards the slot;
 ## Expiration jitter
 
 Without jitter, all slots created at the same time expire together — causing a
-burst of simultaneous `CreateInstance` calls (thundering herd). Jitter spreads
-expirations over `[MaxLifetimeMs, MaxLifetimeMs + ExpirationJitterMs]`.
+burst of simultaneous `CreateInstance` calls (thundering herd). Jitter pulls
+each slot's effective deadline slightly earlier than the configured base, so
+expirations spread out over `[MaxLifetimeMs - ExpirationJitterMs, MaxLifetimeMs]`
+instead of all landing on the same instant. The same subtractive scheme applies
+to `IdleTimeoutMs` via `IdleTimeoutJitterMs` (or `ExpirationJitterMs` if the
+former is left at its default, see [Configuration Reference](../02-core-concepts/options-and-defaults.md)).
 
 ## Stopping the housekeeper
 

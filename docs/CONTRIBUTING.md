@@ -24,7 +24,7 @@ O Triton busca ser uma biblioteca Delphi de pool de recursos genérico com foco 
 3. Adicione ou ajuste testes em `tests/` quando a mudança afetar comportamento do core.
 4. Se estiver criando um novo adapter, adicione também um sample em `samples/NN-nome/`.
 5. Compile todos os samples afetados para confirmar que não há regressão.
-6. Atualize o playbook em `docs/playbook/` quando a mudança alterar uso, opções ou comportamento observável.
+6. Atualize o playbook em `docs/playbook/` (EN) **e** `docs/playbook_pt-br/` (pt-BR) quando a mudança alterar uso, opções ou comportamento observável: os dois idiomas precisam ficar em consonância.
 7. Envie um pull request com descrição objetiva do problema e da solução.
 
 ## Validação mínima
@@ -38,10 +38,10 @@ Sempre que possível, valide:
 ## Adicionando um novo adapter
 
 1. Crie `src/adapters/<protocolo>/Triton.Adapter.<Nome>.pas`
-2. Implemente `ITritonAdapter<T>` com os 5 hooks obrigatórios
+2. Implemente `ITritonAdapter<T>` com os 7 métodos obrigatórios (`Name`, `CreateInstance`, `DestroyInstance`, `ValidateOnAcquire`, `ValidateDeep`, `ResetOnRelease`, `CanRecycle`)
 3. Documente os contratos de segurança (`DestroyInstance` nunca propaga exceção, etc.)
 4. Crie `samples/NN-<nome>/` com `.dpr` + `.dproj` demonstrando o adapter
-5. Adicione entrada em `docs/playbook/03-adapters/` e em `docs/playbook/05-receitas/mapa-de-samples.md`
+5. Adicione entrada em `docs/playbook/03-adapters/` e `docs/playbook_pt-br/03-adapters/`, e no mapa de samples em ambos os idiomas (`docs/playbook/05-recipes/samples-map.md` e `docs/playbook_pt-br/05-receitas/mapa-de-samples.md`)
 
 ## Convenções
 

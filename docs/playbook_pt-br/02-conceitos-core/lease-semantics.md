@@ -29,6 +29,19 @@ LLease := nil;                 // não é obrigatório, mas limpa a referência
 Sempre chame `Discard` dentro do `except`. Devolver ao pool um recurso em estado
 inválido contamina a próxima thread que receber esse slot.
 
+## E se eu esquecer de chamar Release ou Discard?
+
+O pool ainda recupera o slot: quando a última referência de interface ao
+lease cai (o `LLease := nil` acima, ou a variável simplesmente sai de
+escopo) sem que `Release`/`Discard` jamais tenham sido chamados, o pool
+trata isso como um `Discard` implícito, o recurso é destruído, não fica
+perdido silenciosamente. Essa é uma rede de segurança, não um substituto
+para chamar `Release`/`Discard` você mesmo: você ainda não vai ter um
+stack trace apontando para o `Acquire` responsável, e esse caminho também
+é o que faz a detecção de leak (abaixo) disparar mesmo quando o chamador
+nunca libera explicitamente. Veja [Detecção de leak](../04-operacao-e-runtime/leak-detection.md)
+para o mecanismo completo.
+
 ## IsReleased
 
 `ITritonLease<T>` expõe uma propriedade `IsReleased` que retorna `True` depois

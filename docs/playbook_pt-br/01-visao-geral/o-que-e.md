@@ -12,11 +12,6 @@ objeto caro de criar — conexões FireDAC, clientes HTTP, sessões SMTP, etc.
 - nunca deixar estado de uma thread vazar para a próxima (ResetOnRelease)
 - ser determinístico: pool pequeno e controlado, sem crescimento silencioso
 
-## Inspirações
-
-| Referência | O que foi absorvido |
-|------------|---------------------|
-| **HikariCP** | MaxLifetime, LeakDetection, filosofia de pool pequeno |
-| **Apache Commons Pool 2** | Políticas LIFO/FIFO, padrão Evictor |
-| **Npgsql** | Pool como infraestrutura central, não utilitário |
-| **Go sync.Pool** | API minimalista, acquire/release explícito |
+Nada disso nasceu no vácuo: veja [Inspirações](./inspiracoes.md) para as
+bibliotecas de outros ecossistemas que moldaram esses objetivos e o que foi
+aproveitado de cada uma.

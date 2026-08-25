@@ -11,6 +11,7 @@ ITritonAdapter<T: class> = interface
   function  CreateInstance: T;
   procedure DestroyInstance(AInstance: T);
   function  ValidateOnAcquire(AInstance: T): Boolean;
+  function  ValidateDeep(AInstance: T): Boolean;
   function  ResetOnRelease(AInstance: T): Boolean;
   function  CanRecycle(AInstance: T): Boolean;
 end;
@@ -24,8 +25,14 @@ end;
 | `CreateInstance` | When the pool needs a new slot | New resource instance |
 | `DestroyInstance` | When evicting or discarding a slot | — (void) |
 | `ValidateOnAcquire` | Before handing to caller (if `ValidateOnAcquire=True`) | `False` → pool discards and tries the next slot |
+| `ValidateDeep` | Housekeeper keep-alive probe on idle slots (if `KeepAliveIntervalMs>0`) | `False` → slot is discarded as a keep-alive failure |
 | `ResetOnRelease` | When receiving the slot back (if `ResetOnRelease=True`) | `False` → pool discards instead of recycling |
 | `CanRecycle` | Final gate before placing back in the idle queue | `False` → pool discards |
+
+`ValidateOnAcquire` and `ValidateDeep` are deliberately separate: `ValidateOnAcquire`
+runs on every borrow and should be cheap (e.g. check a `Connected` flag or run a
+trivial `SELECT 1`), while `ValidateDeep` only runs periodically in the background
+and can afford a more expensive check.
 
 ## Pool public API (`ITriton<T>`)
 
@@ -45,4 +52,4 @@ the housekeeper running.
 
 - `CreateInstance` may raise — the pool will not add the slot
 - `DestroyInstance` must never raise — wrap with try/except internally
-- `ValidateOnAcquire`, `ResetOnRelease` and `CanRecycle` must never raise
+- `ValidateOnAcquire`, `ValidateDeep`, `ResetOnRelease` and `CanRecycle` must never raise

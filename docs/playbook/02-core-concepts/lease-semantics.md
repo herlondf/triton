@@ -29,6 +29,18 @@ LLease := nil;
 Always call `Discard` inside the `except` block. Returning a resource in an
 invalid state to the pool contaminates the next thread that receives that slot.
 
+## What if you forget to call Release or Discard?
+
+The pool still reclaims the slot: when the last interface reference to the
+lease drops (the `LLease := nil` above, or the variable simply going out of
+scope) without `Release`/`Discard` ever having been called, the pool treats
+it as an implicit `Discard` — the resource is destroyed, not silently lost.
+This is a safety net, not a substitute for calling `Release`/`Discard`
+yourself: you still won't get a stack trace pointing at the offending
+`Acquire`, and this path is also what makes leak detection (below) fire even
+when the caller never explicitly releases. See [Leak detection](../04-operations/leak-detection.md)
+for the full mechanism.
+
 ## IsReleased
 
 `ITritonLease<T>` exposes an `IsReleased` property that returns `True` after

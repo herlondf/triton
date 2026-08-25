@@ -23,6 +23,7 @@ type
     function  CreateInstance: TMyResource;
     procedure DestroyInstance(AInstance: TMyResource);
     function  ValidateOnAcquire(AInstance: TMyResource): Boolean;
+    function  ValidateDeep(AInstance: TMyResource): Boolean;
     function  ResetOnRelease(AInstance: TMyResource): Boolean;
     function  CanRecycle(AInstance: TMyResource): Boolean;
   end;
@@ -55,6 +56,14 @@ begin
   Result := Assigned(AInstance) { and AInstance.IsConnected };
 end;
 
+function TMyAdapter.ValidateDeep(AInstance: TMyResource): Boolean;
+begin
+  // periodic keep-alive probe, only called by the housekeeper on idle slots
+  // when KeepAliveIntervalMs > 0; can afford to be more expensive than
+  // ValidateOnAcquire (e.g. an actual round-trip instead of a flag check)
+  Result := Assigned(AInstance) { and AInstance.IsConnected };
+end;
+
 function TMyAdapter.ResetOnRelease(AInstance: TMyResource): Boolean;
 begin
   // clear caller state (rollback, clear headers, etc.)
@@ -72,7 +81,7 @@ end.
 ## Checklist
 
 - [ ] `DestroyInstance` never propagates exceptions
-- [ ] `ValidateOnAcquire`, `ResetOnRelease`, `CanRecycle` never propagate exceptions
+- [ ] `ValidateOnAcquire`, `ValidateDeep`, `ResetOnRelease`, `CanRecycle` never propagate exceptions
 - [ ] `CreateInstance` may raise — the pool captures it and discards the slot
 - [ ] Caller state is always cleared in `ResetOnRelease`
 - [ ] Resource is properly freed in `DestroyInstance`

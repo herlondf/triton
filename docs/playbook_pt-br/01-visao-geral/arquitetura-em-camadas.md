@@ -28,6 +28,8 @@
 | `Triton.Core.Options` | `TTritonOptions`, `DefaultTritonOptions` |
 | `Triton.Core.Types` | Enums, `TTritonMetricsSnapshot`, `TTritonObservation` |
 | `Triton.Consts` | Constantes de mensagens e tuning |
+| `Triton.Core.Sync` | Primitivas de sync próprias (`TTritonSpinLock`, `TTritonEvent`) usadas no lugar de `TCriticalSection`/`TSemaphore` no caminho quente |
+| `Triton.Core.AsyncPool` | Wrapper assíncrono e per-core em torno do `ITriton<T>` para servidores shared-nothing (usado pelo Poseidon); ainda não coberto em outra parte deste playbook |
 | `Triton.Adapter.FireDAC` | Adapter para `TFDConnection` |
 | `Triton.Adapter.NetHTTP` | Adapter para `THTTPClient` |
 | `Triton.Adapter.SMTP` | Adapter para `TIdSMTP` |

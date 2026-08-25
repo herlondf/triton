@@ -6,9 +6,11 @@ unit Triton.Core.Sync;
 //   CAS spin for ~32 iterations, then OS wait (futex on Linux, SwitchToThread on Windows).
 //   Replaces TCriticalSection for short critical sections (idle list push/pop).
 //
-// TTritonEvent — lightweight event (#1)
-//   futex on Linux, TEvent on Windows.
-//   Replaces TSemaphore for thread wake/sleep in Acquire wait path.
+// TTritonEvent — lightweight multi-wake event (#1)
+//   futex on Linux, TSemaphore on Windows (a counting semaphore, not an
+//   auto-reset TEvent, so SignalAll actually wakes every waiter instead of
+//   just one).
+//   Used for thread wake/sleep in the Acquire wait path.
 //
 // TLockFreeStack<T> — lock-free LIFO stack (#3)
 //   CAS push/pop with ABA protection via generation counter.

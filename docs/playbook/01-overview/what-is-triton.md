@@ -12,11 +12,5 @@ object — FireDAC connections, HTTP clients, SMTP sessions, PDF generators, etc
 - never let state from one thread leak to the next (ResetOnRelease)
 - be deterministic: small, controlled pool — no silent unbounded growth
 
-## Inspirations
-
-| Reference | What was taken |
-|-----------|---------------|
-| **HikariCP** | MaxLifetime, LeakDetection, fixed-pool sizing philosophy |
-| **Apache Commons Pool 2** | LIFO/FIFO idle policy, Evictor pattern |
-| **Npgsql** | Pool as first-class infrastructure, pluggable observability |
-| **Go sync.Pool** | Minimalist API, explicit acquire/release |
+None of this came out of a vacuum: see [Inspiration](./inspiration.md) for the
+libraries in other ecosystems that shaped these goals and what was taken from each.

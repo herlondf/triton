@@ -5,7 +5,7 @@ uses System.TypInfo, Triton.Core.Types;
 
 LOptions.OnObservation := procedure(const AObs: TTritonObservation)
 begin
-  WriteLn(Format('[pool4d] %s | %s | %s', [
+  WriteLn(Format('[triton] %s | %s | %s', [
     AObs.PoolName,
     GetEnumName(TypeInfo(TTritonObservationKind), Ord(AObs.Kind)),
     AObs.Detail

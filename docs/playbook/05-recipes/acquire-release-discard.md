@@ -16,9 +16,15 @@ LLease := nil;
 
 ## Why try/except is mandatory
 
-If an exception escapes without `Discard`, the lease lives as a local interface
-variable and will eventually be released by the interface reference count —
-returning a possibly invalid resource (open transaction, pending cursor) to the pool.
+If an exception escapes without `Discard`, the lease's last interface reference
+still drops when the variable goes out of scope, and the pool's safety net
+reclaims the slot as an implicit `Discard` (see [Lease Semantics](../02-core-concepts/lease-semantics.md))
+rather than corrupting the pool with a resource left in a possibly invalid state
+(open transaction, pending cursor). But relying on that net means you lose the
+`LLease.Discard` call site in a stack trace and any chance to log the specific
+failure before the resource is torn down; call `Discard` explicitly so the slot
+is reclaimed immediately and observably, not on next garbage collection of the
+interface reference.
 
 ## Acquire with timeout
 

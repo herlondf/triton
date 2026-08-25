@@ -20,8 +20,12 @@ WriteLn(Format('Pool pronto. Idle=%d', [LPool.Snapshot.IdleCount]));
 
 ## Limites
 
-- `WarmUp(N)` aceita `0 ≤ N ≤ MaxSize`
-- Se `CreateInstance` falhar em algum slot, `WarmUp` continua tentando os restantes
+- `WarmUp(N)` limita `N` a `MaxSize` silenciosamente, se você passar mais que isso
+- Se `CreateInstance` lançar exceção em algum slot, `WarmUp` **não** engole o erro:
+  a exceção propaga para o chamador e o warm-up para ali. Os slots já criados
+  até esse ponto não ficam vazando (a rede de segurança do lease os descarta,
+  veja [Lease Semantics](../02-conceitos-core/lease-semantics.md)), mas voltam
+  descartados, não mantidos
 - Pode ser chamado mais de uma vez (útil após Shutdown + reinicialização)
 
 ## Boa prática

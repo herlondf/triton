@@ -11,7 +11,7 @@ uses System.TypInfo, Triton.Core.Types;
 LOptions.OnObservation := procedure(const AObs: TTritonObservation)
 begin
   // forward to your logger, APM or console
-  Logger.Warn('[pool4d] %s | %s | %s', [
+  Logger.Warn('[triton] %s | %s | %s', [
     AObs.PoolName,
     GetEnumName(TypeInfo(TTritonObservationKind), Ord(AObs.Kind)),
     AObs.Detail
@@ -35,13 +35,15 @@ end;
 
 ## OnLeakDetected callback
 
-In addition to `OnObservation`, a dedicated callback fires on every detected leak:
+In addition to `OnObservation`, a dedicated callback fires on every detected leak.
+Note its signature is different: it receives the already-formatted message
+string, not a `TTritonObservation`:
 
 ```pascal
-LOptions.OnLeakDetected := procedure(const AObs: TTritonObservation)
+LOptions.OnLeakDetected := procedure(const AMessage: string)
 begin
   // dedicated fast path — no need to filter by Kind
-  APM.Incident('pool.leak', AObs.Detail);
+  APM.Incident('pool.leak', AMessage);
 end;
 ```
 

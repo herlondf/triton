@@ -9,7 +9,7 @@ de falha — nunca no caminho feliz, para não impactar latência.
 LOptions.OnObservation := procedure(const AObs: TTritonObservation)
 begin
   // encaminhe para seu logger, APM ou console
-  Logger.Warn('[pool4d] %s | %s | %s', [
+  Logger.Warn('[triton] %s | %s | %s', [
     AObs.PoolName,
     GetEnumName(TypeInfo(TTritonObservationKind), Ord(AObs.Kind)),
     AObs.Detail
@@ -33,13 +33,15 @@ end;
 
 ## Callback OnLeakDetected
 
-Além de `OnObservation`, um callback dedicado dispara a cada leak detectado:
+Além de `OnObservation`, um callback dedicado dispara a cada leak detectado.
+Repare que a assinatura é diferente: ele recebe a mensagem já formatada como
+string, não um `TTritonObservation`:
 
 ```pascal
-LOptions.OnLeakDetected := procedure(const AObs: TTritonObservation)
+LOptions.OnLeakDetected := procedure(const AMessage: string)
 begin
   // caminho direto — sem precisar filtrar por Kind
-  APM.Incident('pool.leak', AObs.Detail);
+  APM.Incident('pool.leak', AMessage);
 end;
 ```
 
