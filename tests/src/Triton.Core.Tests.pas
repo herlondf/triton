@@ -33,6 +33,8 @@ type
     [Test]
     procedure WarmUp_CreatesUpToMaxSize;
     [Test]
+    procedure WarmUp_SkipsStaleSlotsAndStillReachesTarget;
+    [Test]
     procedure ExpirationJitter_DoesNotDelayIdleEviction;
     [Test]
     procedure LeakDetection_TriggersCounterAndCallbackOnLateRelease;
@@ -44,6 +46,8 @@ type
     procedure Housekeeper_EvictsExpiredIdleSlotWithoutManualSweep;
     [Test]
     procedure Housekeeper_RunsKeepAliveWithoutManualSweep;
+    [Test]
+    procedure ValidateFailure_TriggersBackgroundReplenishUpToMinSize;
     [Test]
     procedure IdleReusePolicy_FIFO_ReusesOldestIdleSlotFirst;
     [Test]
@@ -391,6 +395,38 @@ begin
   Assert.AreEqual(2, Integer(LSnapshot.IdleCount));
 end;
 
+// Regression test: a zero-timeout TryAcquire used to abandon WarmUp the
+// instant it popped ONE slot that failed validation (RemainingTimeout with a
+// 0ms budget is always 0 — see the validation-failure branch in TryAcquire).
+// This is exactly the shape of the bug that motivated the fix: a database
+// that reaps idle connections leaves the pool's bookkeeping saying "N healthy
+// slots" while most of them are actually dead, and WarmUp must keep going
+// past the stale ones to reach its real target instead of giving up on the
+// first one.
+procedure TTritonCoreTests.WarmUp_SkipsStaleSlotsAndStillReachesTarget;
+var
+  LAdapter: TTritonTestAdapter;
+  LPool: ITriton<TTritonTestResource>;
+  LOptions: TTritonOptions;
+  LSnapshot: TTritonMetricsSnapshot;
+begin
+  // Ids 1..3 (the first 3 CreateInstance calls) come back marked invalid —
+  // simulating slots that report "connected" locally but are actually dead
+  // server-side. Ids 4+ are healthy.
+  LAdapter := TTritonTestAdapter.Create([], [1, 2, 3], [], []);
+  LOptions := DefaultTritonOptions;
+  LOptions.MaxSize := 5;
+  LPool := NewPool(LAdapter, LOptions);
+
+  LPool.WarmUp(5);
+  LSnapshot := LPool.Snapshot;
+  Assert.AreEqual(5, Integer(LSnapshot.CreatedCount),
+    'WarmUp must keep discarding-and-recreating past stale slots until it reaches its target, not stop at the first one.');
+  Assert.AreEqual(5, Integer(LSnapshot.IdleCount));
+  Assert.AreEqual(3, Integer(LSnapshot.DiscardByValidationCount));
+  Assert.AreEqual(8, LAdapter.CreateCount);
+end;
+
 procedure TTritonCoreTests.ExpirationJitter_DoesNotDelayIdleEviction;
 var
   LAdapter: TTritonTestAdapter;
@@ -534,6 +570,52 @@ begin
   Assert.IsTrue(LSnapshot.KeepAliveSuccessCount > 0);
   Assert.AreEqual(0, Integer(LSnapshot.KeepAliveFailureCount));
   Assert.IsTrue(LAdapter.ValidateCount > 0);
+end;
+
+// Regression test: a validation failure discovered during a normal Acquire
+// (not WarmUp) must not just fix the current caller's own request — it should
+// also kick a background re-warm of the rest of the pool (TriggerReplenish),
+// so the OTHER idle slots that are just as likely to be stale get replaced
+// proactively instead of failing one caller at a time later.
+procedure TTritonCoreTests.ValidateFailure_TriggersBackgroundReplenishUpToMinSize;
+var
+  LAdapter: TTritonTestAdapter;
+  LPool: ITriton<TTritonTestResource>;
+  LOptions: TTritonOptions;
+  LLease: ITritonLease<TTritonTestResource>;
+  LSnapshot: TTritonMetricsSnapshot;
+  LWaited: Integer;
+begin
+  // Only id=1 (the very first CreateInstance call) is stale; everything
+  // created after it is healthy.
+  LAdapter := TTritonTestAdapter.Create([], [1], [], []);
+  LOptions := DefaultTritonOptions;
+  LOptions.MaxSize := 5;
+  LOptions.MinSize := 3;
+  LPool := NewPool(LAdapter, LOptions);
+
+  LLease := LPool.Acquire;
+  try
+    Assert.AreEqual(2, LLease.Instance.Id,
+      'Acquire itself must still discard the stale id=1 slot and hand back a fresh one.');
+  finally
+    LLease.Release;
+  end;
+
+  // The replenish runs on a background thread; poll briefly instead of a
+  // single fixed sleep so the test isn't a coin flip under load.
+  LWaited := 0;
+  LSnapshot := LPool.Snapshot;
+  while (Integer(LSnapshot.IdleCount) < LOptions.MinSize) and (LWaited < 2000) do
+  begin
+    Sleep(20);
+    Inc(LWaited, 20);
+    LSnapshot := LPool.Snapshot;
+  end;
+
+  Assert.AreEqual(LOptions.MinSize, Integer(LSnapshot.IdleCount),
+    'TriggerReplenish must top the pool back up to MinSize idle slots after a validation failure.');
+  Assert.AreEqual(1, Integer(LSnapshot.DiscardByValidationCount));
 end;
 
 procedure TTritonCoreTests.IdleReusePolicy_FIFO_ReusesOldestIdleSlotFirst;

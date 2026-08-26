@@ -98,6 +98,7 @@ type
     FLeaseLock: TTritonSpinLock;
     FLeaseFreeCount: Integer;
     FLeaseFreeCap: Integer;
+    FReplenishGuard: Integer;
     function TryPopIdleSlot(out ASlot: TTritonSlot<T>): Boolean;
     procedure PushIdleSlot(ASlot: TTritonSlot<T>);
     function CreateReservedSlot: TTritonSlot<T>;
@@ -125,6 +126,7 @@ type
     procedure ReportLateLease(ASlot: TTritonSlot<T>;
       const ABorrowedStamp: Int64; const ADiscard: Boolean);
     procedure ReleaseSlot(ASlot: TTritonSlot<T>; ADiscard: Boolean);
+    procedure TriggerReplenish;
     function AcquireLease(ASlot: TTritonSlot<T>): TTritonLease<T>;
     function RecycleLease(ALease: TTritonLease<T>): Boolean;
     procedure DrainLeaseFreeList;
@@ -375,6 +377,7 @@ begin
   FLeaseFreeCap := FOptions.MaxSize * 2;
   if FLeaseFreeCap < 32 then
     FLeaseFreeCap := 32;
+  FReplenishGuard := 0;
   StartHousekeeper;
 end;
 
@@ -937,6 +940,52 @@ begin
   end;
 end;
 
+procedure TTriton<T>.TriggerReplenish;
+var
+  LSelfRef: ITriton<T>;
+begin
+  // Fires when Acquire discovers a stale slot (server-side dropped it, e.g. an
+  // idle-connection reaper): the caller only needed one good connection and
+  // already got it via the normal discard-and-retry loop, but if one slot was
+  // stale the rest of the idle pool likely is too. Proactively re-warm the
+  // pool on a background thread instead of leaving every other slot to be
+  // discovered — and paid for — one Acquire at a time by unrelated callers.
+  //
+  // FReplenishGuard debounces concurrent triggers: if the whole pool went
+  // stale at once, many threads hit ValidateOnAcquire failures around the
+  // same time and would otherwise all spawn overlapping replenish runs.
+  if IsShuttingDown or (FOptions.MinSize <= 0) then
+    Exit;
+
+  if TInterlocked.CompareExchange(FReplenishGuard, 1, 0) <> 0 then
+    Exit;
+
+  // Holds the pool alive for the thread's lifetime, independent of whether
+  // the triggering caller's own reference is still around by the time it runs.
+  LSelfRef := Self;
+  with TThread.CreateAnonymousThread(
+    procedure
+    begin
+      try
+        if not IsShuttingDown then
+        try
+          WarmUp(FOptions.MinSize);
+        except
+          on E: Exception do
+            EmitObservation(poHousekeeperFailure,
+              Format(STritonObsReplenishFailureFmt, [E.ClassName, E.Message]));
+        end;
+      finally
+        TInterlocked.Exchange(FReplenishGuard, 0);
+        LSelfRef := nil;
+      end;
+    end) do
+  begin
+    FreeOnTerminate := True;
+    Start;
+  end;
+end;
+
 function TTriton<T>.TryPopIdleSlot(out ASlot: TTritonSlot<T>): Boolean;
 var
   LIndex: Integer;
@@ -1137,6 +1186,7 @@ begin
         TInterlocked.Increment(FDiscardByValidationCount);
         EmitObservation(poValidationFailure, STritonObsValidationFailed);
         DestroySlot(LSlot);
+        TriggerReplenish;
         LRemaining := RemainingTimeout(LStartTick, ATimeoutMs);
         if LRemaining = 0 then
         begin
@@ -1209,6 +1259,7 @@ begin
       TInterlocked.Increment(FDiscardByValidationCount);
       EmitObservation(poValidationFailure, STritonObsValidationFailed);
       DestroySlot(LSlot);
+      TriggerReplenish;
       LRemaining := RemainingTimeout(LStartTick, ATimeoutMs);
       if LRemaining = 0 then
       begin
@@ -1248,7 +1299,15 @@ begin
   try
     for LIndex := 1 to LTargetCount do
     begin
-      if not TryAcquire(0, LLease) then
+      // A zero timeout here would make TryAcquire give up the instant it hits
+      // ONE stale idle slot (RemainingTimeout(_, 0) is always 0 — see the
+      // validation-failure branch), aborting warmup after replacing none of
+      // the rest. Use AcquireTimeoutMs so a validation failure gets the same
+      // real budget to discard-and-recreate a fresh connection that a normal
+      // Acquire call would get; WarmUp still never blocks waiting on OTHER
+      // threads' borrowed connections, since nothing here queues a waiter for
+      // a slot someone else holds — it only competes for creation headroom.
+      if not TryAcquire(FOptions.AcquireTimeoutMs, LLease) then
         Break;
       LLeases.Add(LLease);
     end;

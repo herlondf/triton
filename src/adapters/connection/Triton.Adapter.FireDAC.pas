@@ -28,6 +28,14 @@ uses
   FireDAC.Comp.Client,
   Triton.Adapter.Interfaces;
 
+const
+  // Bounds how long a validation round-trip (SELECT 1) can hang before FireDAC
+  // cancels it. Without this, a connection the database silently dropped (no
+  // RST — a middlebox/proxy just stops routing packets) blocks on the OS-level
+  // TCP timeout, which can be minutes, not seconds: cycling through even a
+  // handful of these during Acquire/WarmUp can blow way past AcquireTimeoutMs.
+  CTritonValidateCmdTimeoutMs = 5000;
+
 type
   TTritonFireDACConnectionSettings = record
     DriverID: string;          // FireDAC driver id: 'PG', 'MSSQL', 'MySQL', 'Ora', etc.
@@ -134,18 +142,47 @@ begin
 end;
 
 function TTritonFireDACAdapter.ValidateOnAcquire(AInstance: TFDConnection): Boolean;
+var
+  LPrevTimeout: Integer;
 begin
+  // AInstance.Connected is a local flag — it reflects whether Connect was
+  // called, not whether the server still has the socket open. A database
+  // that reaps idle connections leaves the flag True on a dead connection;
+  // a real round-trip is the only way to catch that before handing the slot
+  // to a caller (see ValidateDeep below for the same reasoning).
   Result := Assigned(AInstance) and AInstance.Connected;
+  if not Result then
+    Exit;
+
+  LPrevTimeout := AInstance.ResourceOptions.CmdExecTimeout;
+  AInstance.ResourceOptions.CmdExecTimeout := CTritonValidateCmdTimeoutMs;
+  try
+    try
+      AInstance.ExecSQLScalar('SELECT 1');
+    except
+      Result := False;
+    end;
+  finally
+    AInstance.ResourceOptions.CmdExecTimeout := LPrevTimeout;
+  end;
 end;
 
 function TTritonFireDACAdapter.ValidateDeep(AInstance: TFDConnection): Boolean;
+var
+  LPrevTimeout: Integer;
 begin
   Result := Assigned(AInstance) and AInstance.Connected;
   if not Result then Exit;
+  LPrevTimeout := AInstance.ResourceOptions.CmdExecTimeout;
+  AInstance.ResourceOptions.CmdExecTimeout := CTritonValidateCmdTimeoutMs;
   try
-    AInstance.ExecSQLScalar('SELECT 1');
-  except
-    Result := False;
+    try
+      AInstance.ExecSQLScalar('SELECT 1');
+    except
+      Result := False;
+    end;
+  finally
+    AInstance.ResourceOptions.CmdExecTimeout := LPrevTimeout;
   end;
 end;
 

@@ -26,6 +26,7 @@ const
   STritonObsCreateFailure      = 'Failed to create instance in adapter.';
   STritonObsKeepAliveFailure   = 'Keep-alive probe failed on idle slot.';
   STritonObsHousekeeperFmt     = 'Housekeeper error during idle maintenance: %s: %s';
+  STritonObsReplenishFailureFmt = 'Replenish error after validation failure: %s: %s';
   STritonObsResetFailure       = 'ResetOnRelease returned False for released instance.';
   STritonObsRecycleFailure     = 'CanRecycle returned False for released instance.';
   STritonObsValidationFailed   = 'ValidateOnAcquire returned False for obtained slot.';
