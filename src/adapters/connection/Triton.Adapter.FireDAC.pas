@@ -29,12 +29,14 @@ uses
   Triton.Adapter.Interfaces;
 
 const
-  // Bounds how long a validation round-trip (SELECT 1) can hang before FireDAC
-  // cancels it. Without this, a connection the database silently dropped (no
-  // RST — a middlebox/proxy just stops routing packets) blocks on the OS-level
-  // TCP timeout, which can be minutes, not seconds: cycling through even a
-  // handful of these during Acquire/WarmUp can blow way past AcquireTimeoutMs.
-  CTritonValidateCmdTimeoutMs = 5000;
+  // Do NOT bound the validation below with ResourceOptions.CmdExecTimeout: any
+  // value other than the default makes FireDAC run the command on a new thread
+  // even in blocking mode (FireDAC.Stan.Async.pas:267), and one thread per
+  // Acquire corrupts the heap under load. Keepalives bound it at the socket
+  // instead, so a connection dropped silently fails fast on the next SELECT 1.
+  CTritonPGKeepAliveParams =
+    'keepalives=1;keepalives_idle=10;keepalives_interval=5;keepalives_count=3';
+  CTritonPGDriverID = 'PG';
 
 type
   TTritonFireDACConnectionSettings = record
@@ -84,6 +86,8 @@ begin
   AConnection.Params.Values['LoginTimeout'] := IntToStr(FSettings.ConnectTimeoutSec);
   if FSettings.VendorLibPath <> '' then
     AConnection.Params.Values['VendorLib'] := FSettings.VendorLibPath;
+  if SameText(FSettings.DriverID, CTritonPGDriverID) then
+    AConnection.Params.Values['PGAdvanced'] := CTritonPGKeepAliveParams;
   AConnection.ResourceOptions.SilentMode  := True;
   AConnection.UpdateOptions.LockWait      := False;
 end;
@@ -142,47 +146,28 @@ begin
 end;
 
 function TTritonFireDACAdapter.ValidateOnAcquire(AInstance: TFDConnection): Boolean;
-var
-  LPrevTimeout: Integer;
 begin
-  // AInstance.Connected is a local flag — it reflects whether Connect was
-  // called, not whether the server still has the socket open. A database
-  // that reaps idle connections leaves the flag True on a dead connection;
-  // a real round-trip is the only way to catch that before handing the slot
-  // to a caller (see ValidateDeep below for the same reasoning).
+  // Connected is a local flag: it says Connect was called, not that the server
+  // still holds the socket. Only a round-trip catches a reaped connection.
   Result := Assigned(AInstance) and AInstance.Connected;
   if not Result then
     Exit;
-
-  LPrevTimeout := AInstance.ResourceOptions.CmdExecTimeout;
-  AInstance.ResourceOptions.CmdExecTimeout := CTritonValidateCmdTimeoutMs;
   try
-    try
-      AInstance.ExecSQLScalar('SELECT 1');
-    except
-      Result := False;
-    end;
-  finally
-    AInstance.ResourceOptions.CmdExecTimeout := LPrevTimeout;
+    AInstance.ExecSQLScalar('SELECT 1');
+  except
+    Result := False;
   end;
 end;
 
 function TTritonFireDACAdapter.ValidateDeep(AInstance: TFDConnection): Boolean;
-var
-  LPrevTimeout: Integer;
 begin
   Result := Assigned(AInstance) and AInstance.Connected;
-  if not Result then Exit;
-  LPrevTimeout := AInstance.ResourceOptions.CmdExecTimeout;
-  AInstance.ResourceOptions.CmdExecTimeout := CTritonValidateCmdTimeoutMs;
+  if not Result then
+    Exit;
   try
-    try
-      AInstance.ExecSQLScalar('SELECT 1');
-    except
-      Result := False;
-    end;
-  finally
-    AInstance.ResourceOptions.CmdExecTimeout := LPrevTimeout;
+    AInstance.ExecSQLScalar('SELECT 1');
+  except
+    Result := False;
   end;
 end;
 
